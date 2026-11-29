@@ -1,3 +1,4 @@
+import { _ } from "../../i18n.js";
 // @ts-check
 
 import { CodexError } from "../error.js";
@@ -169,7 +170,7 @@ function isObject(value) {
 function throwUnexpected(message) {
     throw new CodexError(
         "unexpected-response",
-        "Codex returned data this extension does not understand.",
+        _("Codex returned data this extension does not understand."),
         `Unexpected Codex API response shape: ${message}`,
     );
 }

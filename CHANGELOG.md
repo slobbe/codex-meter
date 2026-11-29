@@ -4,6 +4,12 @@ All notable changes from version 0.10.0 onward will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] v0.13.1
+
+### Added
+
+- Added Russian localization.
+
 ## v0.13.0 (2026-11-26)
 
 ### Added

@@ -1,3 +1,4 @@
+import { _ } from "../i18n.js";
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
@@ -262,7 +263,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         );
         this._popupMenu.setStatus({
             severity: viewModel.errorMessage ? "error" : "warning",
-            title: viewModel.errorMessage ? "Unable to load usage" : viewModel.statusTitle,
+            title: viewModel.errorMessage ? _("Unable to load usage") : viewModel.statusTitle,
             message: viewModel.errorMessage ?? viewModel.statusMessage,
         });
         this._popupMenu.setUsageItems(viewModel.usageItems, viewModel.loading);

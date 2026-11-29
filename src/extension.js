@@ -13,6 +13,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { useExtensionTranslations } from "./i18n.js";
 import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
@@ -34,6 +35,7 @@ export default class CodexMeterExtension extends Extension {
     _notificationSource = null;
 
     enable() {
+        useExtensionTranslations(this);
         const settings = this.getSettings();
         migrateSettings(settings);
         this._settings = settings;

@@ -1,10 +1,15 @@
+import { _, format } from "../i18n.js";
 import Adw from "gi://Adw";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
 import { getCodexCredentials } from "../codex/auth/auth.js";
 import { isCodexError } from "../codex/error.js";
-import { getBankedResetSkipMinutes, sortUsageQuotas } from "../codex/usage/model.js";
+import {
+    getBankedResetSkipMinutes,
+    getUsageQuotaLabel,
+    sortUsageQuotas,
+} from "../codex/usage/model.js";
 import { UsageService } from "../codex/usage/service.js";
 import { formatDescription } from "./about-content.js";
 import {
@@ -52,16 +57,16 @@ export function createPreferencesPage(settings, metadata, window, getReleaseNote
 }
 
 function createCredentialsGroup(settings, settingsSignalIds, window) {
-    const group = new Adw.PreferencesGroup({ title: "Credentials" });
+    const group = new Adw.PreferencesGroup({ title: _("Credentials") });
     const row = new Adw.ActionRow({
-        title: "Credentials file",
+        title: _("Credentials file"),
         subtitle_selectable: true,
         use_markup: false,
     });
-    const browse = new Gtk.Button({ label: "Browse…", valign: Gtk.Align.CENTER });
+    const browse = new Gtk.Button({ label: _("Browse…"), valign: Gtk.Align.CENTER });
     const reset = new Gtk.Button({
         icon_name: "edit-undo-symbolic",
-        tooltip_text: "Reset to default credentials file.",
+        tooltip_text: _("Reset to default credentials file."),
         valign: Gtk.Align.CENTER,
     });
     row.add_suffix(browse);
@@ -85,7 +90,7 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
         errorLabel.label = "";
     };
     const showSaveError = () => {
-        errorLabel.label = "Could not save the credentials file setting.";
+        errorLabel.label = _("Could not save the credentials file setting.");
         errorLabel.visible = true;
     };
     const validateSelection = async (path) => {
@@ -102,7 +107,7 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
                 return;
             errorLabel.label = isCodexError(error)
                 ? error.message
-                : "Could not verify this file. Select a readable Codex credentials file.";
+                : _("Could not verify this file. Select a readable Codex credentials file.");
             errorLabel.visible = true;
         } finally {
             if (validationCancellable === cancellable) validationCancellable = null;
@@ -146,14 +151,14 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
             return;
         }
         dialog = new Gtk.FileChooserNative({
-            title: "Select credentials file",
+            title: _("Select credentials file"),
             transient_for: window,
             modal: true,
             action: Gtk.FileChooserAction.OPEN,
-            accept_label: "Select",
-            cancel_label: "Cancel",
+            accept_label: _("Select"),
+            cancel_label: _("Cancel"),
         });
-        const filter = new Gtk.FileFilter({ name: "JSON files (*.json)" });
+        const filter = new Gtk.FileFilter({ name: _("JSON files (*.json)") });
         filter.add_pattern("*.json");
         dialog.add_filter(filter);
         dialog.set_filter(filter);
@@ -169,7 +174,7 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
             if (path) {
                 void validateSelection(path);
             } else {
-                errorLabel.label = "Select a local credentials file.";
+                errorLabel.label = _("Select a local credentials file.");
                 errorLabel.visible = true;
             }
         });
@@ -200,21 +205,21 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
 }
 
 function createBankedResetsGroup(settings, settingsSignalIds) {
-    const group = new Adw.PreferencesGroup({ title: "Banked resets" });
+    const group = new Adw.PreferencesGroup({ title: _("Banked resets") });
     group.add(
         createBoundSwitchRow({
             settings,
             key: SETTINGS_AUTO_APPLY_BANKED_RESET,
-            title: "Auto-redeem expiring resets",
-            subtitle: "Redeem a banked reset automatically within 1 hour of expiry.",
+            title: _("Auto-redeem expiring resets"),
+            subtitle: _("Redeem a banked reset automatically within 1 hour of expiry."),
         }),
     );
     group.add(
         createBoundSwitchRow({
             settings,
             key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-            title: "Auto-redeem on low remaining usage",
-            subtitle: "Redeem below 2% remaining unless the window resets soon.",
+            title: _("Auto-redeem on low remaining usage"),
+            subtitle: _("Redeem below 2% remaining unless the window resets soon."),
         }),
     );
     const skipPeriods = createSkipPeriodsRow(settings, settingsSignalIds);
@@ -329,7 +334,7 @@ function watchUsageWindowCache(settings, settingsSignalIds, setQuotas) {
 function createSkipPeriodsRow(settings, settingsSignalIds) {
     const key = SETTINGS_BANKED_RESET_SKIP_MINUTES;
     const row = new Adw.ExpanderRow({
-        title: "Wait for scheduled reset",
+        title: _("Wait for scheduled reset"),
         enable_expansion: false,
     });
     trackEditSensitivity(
@@ -370,24 +375,30 @@ function createSkipPeriodsRow(settings, settingsSignalIds) {
             row.enable_expansion = windows.length > 0;
             if (openByDefault) row.expanded = true;
             row.subtitle = windows.length
-                ? "Keep banked reset if scheduled reset comes soon."
-                : "Refresh usage to see your windows.";
+                ? _("Keep banked reset if scheduled reset comes soon.")
+                : _("Refresh usage to see your windows.");
 
             const overrides = readBankedResetSkipMinutes(settings);
             for (const quota of windows) {
                 const duplicateLabel = windows.some(
                     (other) => other.id !== quota.id && other.label === quota.label,
                 );
-                const label = quota.limitWindowSeconds === 18_000 ? "5 hour" : quota.label;
-                const windowLabel = /\bwindow$/i.test(label) ? label : `${label} window`;
+                const label =
+                    quota.limitWindowSeconds === 18_000 ? _("5 hour") : getUsageQuotaLabel(quota);
+                const windowLabel = /\bwindow$/i.test(label)
+                    ? label
+                    : format(_("%s window"), label);
                 const title = duplicateLabel ? `${windowLabel} (${quota.id})` : windowLabel;
                 const maxMinutes = Math.ceil((quota.limitWindowSeconds ?? 604_800) / 60);
                 const subtitle =
                     quota.limitWindowSeconds > 0
-                        ? `Set to 0 to never skip. Set to ${maxMinutes.toLocaleString()} to disable auto-redeem.`
-                        : "Set to 0 to never skip.";
+                        ? format(
+                              _("Set to 0 to never skip. Set to %s to disable auto-redeem."),
+                              maxMinutes.toLocaleString(),
+                          )
+                        : _("Set to 0 to never skip.");
                 const control = new Adw.SpinRow({
-                    title: `${title} (minutes)`,
+                    title: format(_("%s (minutes)"), title),
                     subtitle,
                     use_markup: false,
                     adjustment: new Gtk.Adjustment({
@@ -429,20 +440,21 @@ function createSkipPeriodsRow(settings, settingsSignalIds) {
 }
 
 function createNotificationsGroup(settings, settingsSignalIds) {
-    const group = new Adw.PreferencesGroup({ title: "Notifications" });
+    const group = new Adw.PreferencesGroup({ title: _("Notifications") });
     group.add(
         createBoundSwitchRow({
             settings,
             key: SETTINGS_USAGE_NOTIFICATIONS,
-            title: "Usage notifications",
-            subtitle:
+            title: _("Usage notifications"),
+            subtitle: _(
                 "Notify when a usage window runs low, is exhausted, or resets after exhaustion.",
+            ),
         }),
     );
     const key = SETTINGS_USAGE_NOTIFICATION_THRESHOLD;
     const row = new Adw.SpinRow({
-        title: "Warning threshold (% left)",
-        subtitle: "Warn when remaining usage reaches this threshold.",
+        title: _("Warning threshold (% left)"),
+        subtitle: _("Warn when remaining usage reaches this threshold."),
         adjustment: new Gtk.Adjustment({
             lower: 1,
             upper: 100,
@@ -470,18 +482,18 @@ function createNotificationsGroup(settings, settingsSignalIds) {
 
 function createAppearanceGroup(settings, settingsSignalIds) {
     const group = new Adw.PreferencesGroup({
-        title: "Appearance",
+        title: _("Appearance"),
     });
     group.add(
         createBoundComboRow({
             settings,
             settingsSignalIds,
             key: SETTINGS_PERCENT_DISPLAY_MODE,
-            title: "Percentage meaning",
-            subtitle: "Show remaining or used capacity.",
+            title: _("Percentage meaning"),
+            subtitle: _("Show remaining or used capacity."),
             options: [
-                ["% left", "left"],
-                ["% used", "used"],
+                [_("% left"), "left"],
+                [_("% used"), "used"],
             ],
         }),
     );
@@ -490,12 +502,12 @@ function createAppearanceGroup(settings, settingsSignalIds) {
             settings,
             settingsSignalIds,
             key: SETTINGS_TOP_PANEL_INDICATOR_ICON,
-            title: "Indicator icon",
-            subtitle: "Icon shown in the top panel.",
+            title: _("Indicator icon"),
+            subtitle: _("Icon shown in the top panel."),
             options: [
                 ["Codex", "codex"],
                 ["OpenAI", "openai"],
-                ["'CX' monogram", "text"],
+                [_("'CX' monogram"), "text"],
             ],
         }),
     );
@@ -504,12 +516,12 @@ function createAppearanceGroup(settings, settingsSignalIds) {
             settings,
             settingsSignalIds,
             key: SETTINGS_TOP_PANEL_DISPLAY_MODE,
-            title: "Indicator progress style",
-            subtitle: "How usage appears in the top panel.",
+            title: _("Indicator progress style"),
+            subtitle: _("How usage appears in the top panel."),
             options: [
-                ["Bar", "bars"],
-                ["Circle", "circular-bars"],
-                ["Number", "percentages"],
+                [_("Bar"), "bars"],
+                [_("Circle"), "circular-bars"],
+                [_("Number"), "percentages"],
             ],
         }),
     );
@@ -519,7 +531,7 @@ function createAppearanceGroup(settings, settingsSignalIds) {
 
 function createBackgroundRefreshGroup(settings, settingsSignalIds) {
     const group = new Adw.PreferencesGroup({
-        title: "Background refresh",
+        title: _("Background refresh"),
     });
     group.add(createRefreshIntervalRow(settings, settingsSignalIds));
     return group;
@@ -574,8 +586,8 @@ function trackEditSensitivity(settings, settingsSignalIds, key, row, enabledKey 
 function createRefreshIntervalRow(settings, settingsSignalIds) {
     const key = SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES;
     const row = new Adw.SpinRow({
-        title: "Interval (minutes)",
-        subtitle: "Set to 0 to refresh manually.",
+        title: _("Interval (minutes)"),
+        subtitle: _("Set to 0 to refresh manually."),
         adjustment: new Gtk.Adjustment({
             lower: MIN_REFRESH_INTERVAL_MINUTES,
             upper: 30,
@@ -615,7 +627,7 @@ function createFooterGroup(metadata, window, getReleaseNotes) {
         }),
     );
     const link = new Gtk.Label({
-        label: '<a href="about:codex-meter">About</a>',
+        label: `<a href="about:codex-meter">${GLib.markup_escape_text(_("About"), -1)}</a>`,
         use_markup: true,
         css_classes: ["caption"],
     });
@@ -629,7 +641,7 @@ function createFooterGroup(metadata, window, getReleaseNotes) {
             version: metadata["version-name"],
             developer_name: "Sebastian Lobbe",
             developers: ["Sebastian Lobbe <s@lobbe.cc>"],
-            comments: formatDescription(metadata.description),
+            comments: formatDescription(_(metadata.description)),
             website: metadata.url,
             issue_url: `${metadata.url}/issues`,
             license_type: Gtk.License.GPL_3_0,

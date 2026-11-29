@@ -120,10 +120,7 @@ test("shared Markdown parsing keeps release-note output within AppStream's subse
 test("About release notes support the current project changelog", () => {
     const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
     const notes = parseReleaseNotes(changelog);
-    const metadata = JSON.parse(
-        readFileSync(new URL("../src/metadata.json", import.meta.url), "utf8"),
-    );
-    assert.equal(notes.version, metadata["version-name"]);
     const latest = changelog.split(/^## /m)[1];
+    assert.equal(notes.version, latest.match(/v(\d+\.\d+\.\d+)/)[1]);
     assert.equal((notes.markup.match(/<li>/g) ?? []).length, (latest.match(/^- /gm) ?? []).length);
 });

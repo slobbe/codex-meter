@@ -1,5 +1,7 @@
 // @ts-check
 
+import { _, format, n_, N_ } from "../../i18n.js";
+
 /** @typedef {import("../../../types/index.js").UsageSnapshot} UsageSnapshot */
 /** @typedef {import("../../../types/index.js").UsageQuota} UsageQuota */
 
@@ -7,28 +9,60 @@
 
 /**
  * @param {unknown} limitWindowSeconds
+ * @param {boolean} [localized] Keep the default label stable when writing snapshots.
  * @returns {{type: "hour" | "week" | "unknown", label: string}}
  */
-export function getUsageWindowMetadata(limitWindowSeconds) {
+export function getUsageWindowMetadata(limitWindowSeconds, localized = false) {
+    const text = localized ? _ : N_;
     if (
         typeof limitWindowSeconds !== "number" ||
         !Number.isFinite(limitWindowSeconds) ||
         limitWindowSeconds <= 0
     ) {
-        return { type: "unknown", label: "Usage" };
+        return { type: "unknown", label: text(N_("Usage")) };
     }
 
     if (limitWindowSeconds % 604_800 === 0) {
         const weeks = limitWindowSeconds / 604_800;
-        return { type: "week", label: weeks === 1 ? "Weekly" : `${weeks} weeks` };
+        const label =
+            weeks === 1
+                ? text(N_("Weekly"))
+                : localized
+                  ? format(n_("%d week", "%d weeks", weeks), weeks)
+                  : `${weeks} weeks`;
+        return { type: "week", label };
     }
 
     if (limitWindowSeconds % 3_600 === 0) {
         const hours = limitWindowSeconds / 3_600;
-        return { type: "hour", label: hours === 1 ? "Hourly" : `${hours} hours` };
+        const label =
+            hours === 1
+                ? text(N_("Hourly"))
+                : localized
+                  ? format(n_("%d hour", "%d hours", hours), hours)
+                  : `${hours} hours`;
+        return { type: "hour", label };
     }
 
-    return { type: "unknown", label: `${limitWindowSeconds} seconds` };
+    const label = localized
+        ? format(n_("%d second", "%d seconds", limitWindowSeconds), limitWindowSeconds)
+        : `${limitWindowSeconds} seconds`;
+    return { type: "unknown", label };
+}
+
+/**
+ * @param {UsageQuota} [quota]
+ * @param {boolean} [deriveFromDuration] Prefer duration metadata to a stored label.
+ */
+export function getUsageQuotaLabel(quota, deriveFromDuration = false) {
+    const seconds = quota?.limitWindowSeconds;
+    if (
+        seconds != null &&
+        (deriveFromDuration || quota?.label === getUsageWindowMetadata(seconds).label)
+    ) {
+        return getUsageWindowMetadata(seconds, true).label;
+    }
+    return quota?.label ? _(quota.label) : _("Usage");
 }
 
 /**

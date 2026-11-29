@@ -50,6 +50,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+        if (specifier.endsWith("/i18n.js")) return nextResolve(specifier, context);
         if (
             ((context.parentURL === apiUrl || context.parentURL === usageUrl) &&
                 ["gi://GLib", "../../io/http.js"].includes(specifier)) ||

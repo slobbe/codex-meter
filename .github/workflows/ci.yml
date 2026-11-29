@@ -35,7 +35,8 @@ jobs:
               run: |
                   set -euo pipefail
                   sudo apt-get update
-                  sudo apt-get install -y gir1.2-soup-3.0 gjs jq libglib2.0-bin zip
+                  sudo apt-get install -y gettext gir1.2-soup-3.0 gjs jq libglib2.0-bin locales zip
+                  sudo locale-gen ru_RU.UTF-8
 
                   python -m pip install --upgrade pip
                   # PyPI shexli 0.2.1 rejects Shell 51; pin upstream's date-based validation.

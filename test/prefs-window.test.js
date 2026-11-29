@@ -9,6 +9,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const readFile = (...args) => changelog.read(...args);
 
     export class ExtensionPreferences {
+        gettext(message) { return message; }
+        ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
         getSettings() { return this.settings; }
     }
     export const createPreferencesPage = (settings, metadata, window, getReleaseNotes) =>

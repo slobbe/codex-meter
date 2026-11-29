@@ -3,6 +3,7 @@
     "description": "Track your Codex usage limits from the panel. See remaining quota, resets times, usage trends, and estimates of whether your quota will last until it resets.\n\nRedeem banked resets directly, or enable automatic redemption before expiry or when remaining quota runs low.\n\nUses your existing Codex CLI or ChatGPT desktop credentials.\n\n*Not affiliated with or endorsed by OpenAI.*",
     "uuid": "codex-meter@slobbe.github.io",
     "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+    "gettext-domain": "codex-meter@slobbe.github.io",
     "settings-schema": "org.gnome.shell.extensions.codex-meter",
     "url": "https://github.com/slobbe/codex-meter",
     "license": "GPL-3.0-or-later",

@@ -1,17 +1,18 @@
+import { _, format } from "../i18n.js";
 import Clutter from "gi://Clutter";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import { ActivityGrid } from "./activity-grid.js";
 import { UsageBar } from "./usage-bar.js";
-import { formatDuration } from "./view-model.js";
+import { formatDuration, formatResetType, formatUsageValue } from "./view-model.js";
 
 export class CodexMeterPopupMenu {
     constructor({ onRefresh, onRedeemBankedReset, onOpenPreferences }) {
         this._onRefresh = onRefresh;
         this._onRedeemBankedReset = onRedeemBankedReset;
         this._onOpenPreferences = onOpenPreferences;
-        this.bankedResetsItem = new PopupMenu.PopupSubMenuMenuItem("Banked Resets");
+        this.bankedResetsItem = new PopupMenu.PopupSubMenuMenuItem(_("Banked Resets"));
         const resetScrollView = this.bankedResetsItem.menu.actor;
         // Shell chooses NEVER for a short loading row and does not reconsider as content grows.
         const keepResetScrolling = () => {
@@ -23,7 +24,7 @@ export class CodexMeterPopupMenu {
         keepResetScrolling();
 
         this._bankedResetRows = new Map();
-        this.loadingItem = new PopupMenu.PopupMenuItem("Loading usage…", {
+        this.loadingItem = new PopupMenu.PopupMenuItem(_("Loading usage…"), {
             reactive: false,
             can_focus: false,
         });
@@ -65,7 +66,7 @@ export class CodexMeterPopupMenu {
             this.usageItems.pop().destroy();
         }
         while (this.usageItems.length < viewModels.length) {
-            const item = this._createUsageItem("Usage");
+            const item = this._createUsageItem(_("Usage"));
             this._menu?.addMenuItem(item, 1 + this.usageItems.length);
             this.usageItems.push(item);
         }
@@ -77,7 +78,7 @@ export class CodexMeterPopupMenu {
     setUsageItem(item, viewModel) {
         item.visible = viewModel.visible;
         item.titleLabel.text = viewModel.title;
-        item.valueLabel.text = `${viewModel.value} ${viewModel.percentLabel}`;
+        item.valueLabel.text = formatUsageValue(viewModel.value, viewModel.percentLabel);
         item.predictionLabel.text = viewModel.prediction;
         item.resetLabel.text = viewModel.reset;
         if (viewModel.predictionStyle === "muted") {
@@ -114,8 +115,8 @@ export class CodexMeterPopupMenu {
     setRefreshing(refreshing) {
         this._refreshing = refreshing;
         this.footerItem.statusLabel.text = refreshing
-            ? "Refreshing…"
-            : (this._refreshLabel ?? "Not refreshed yet");
+            ? _("Refreshing…")
+            : (this._refreshLabel ?? _("Not refreshed yet"));
         this.refreshButton.reactive = !refreshing;
         this.refreshButton.can_focus = !refreshing;
     }
@@ -123,20 +124,23 @@ export class CodexMeterPopupMenu {
     setBankedResets({ count, snapshot, loading, error, preparing, preparingId, redeeming }) {
         const busy = preparing || redeeming;
         this.bankedResetsItem.label.text =
-            count === null || count === undefined ? "Banked Resets" : `Banked Resets (${count})`;
+            count === null || count === undefined
+                ? _("Banked Resets")
+                : format(_("Banked Resets (%d)"), count);
         const now = Date.now();
         const credits = (snapshot?.credits ?? [])
             .filter((credit) => credit.status === "available" && resetExpiryTime(credit) > now)
             .toSorted((left, right) => resetExpiryTime(left) - resetExpiryTime(right));
         const rows = new Map();
         if (!preparing) {
-            if (loading) rows.set("status", { text: "Loading banked resets…" });
-            else if (error) rows.set("status", { text: `Banked resets unavailable: ${error}` });
-            else if (!snapshot) rows.set("status", { text: "Banked resets unavailable" });
+            if (loading) rows.set("status", { text: _("Loading banked resets…") });
+            else if (error)
+                rows.set("status", { text: format(_("Banked resets unavailable: %s"), error) });
+            else if (!snapshot) rows.set("status", { text: _("Banked resets unavailable") });
         }
-        if (redeeming) rows.set("redeeming", { text: "Redeeming reset…" });
+        if (redeeming) rows.set("redeeming", { text: _("Redeeming reset…") });
         if (snapshot && !loading && !error && credits.length === 0) {
-            rows.set("empty", { text: "No banked resets available" });
+            rows.set("empty", { text: _("No banked resets available") });
         }
         for (const credit of credits) {
             rows.set(`credit:${credit.id}`, {
@@ -188,16 +192,16 @@ export class CodexMeterPopupMenu {
         const item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false });
         item.add_style_class_name("cx-footer");
         item.statusLabel = new St.Label({
-            text: "Not refreshed yet",
+            text: _("Not refreshed yet"),
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: "cx-muted cx-footer-status",
         });
-        this.refreshButton = this._createFooterButton("view-refresh-symbolic", "Refresh");
+        this.refreshButton = this._createFooterButton("view-refresh-symbolic", _("Refresh"));
         this.refreshButton.connect("clicked", () => this._onRefresh());
         this.preferencesButton = this._createFooterButton(
             "preferences-system-symbolic",
-            "Preferences",
+            _("Preferences"),
         );
         this.preferencesButton.connect("clicked", () => {
             this._menu?.close();
@@ -262,7 +266,7 @@ export class CodexMeterPopupMenu {
             y_align: Clutter.ActorAlign.CENTER,
         });
         const valueLabel = new St.Label({
-            text: "-- used",
+            text: formatUsageValue("--", "used"),
             style_class: "cx-usage-heading cx-usage-value",
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -279,7 +283,7 @@ export class CodexMeterPopupMenu {
             style_class: "cx-usage-prediction",
         });
         const resetLabel = new St.Label({
-            text: "resets in --",
+            text: _("resets in --"),
             y_align: Clutter.ActorAlign.START,
             style_class: "cx-usage-detail-muted",
         });
@@ -365,7 +369,10 @@ export class CodexMeterPopupMenu {
             isExpanded = value && messageLabel.text !== "";
             messageLabel.visible = isExpanded;
             expander.icon_name = isExpanded ? "pan-down-symbolic" : "pan-end-symbolic";
-            headingButton.accessible_name = `${isExpanded ? "Hide" : "Show"} ${titleLabel.text.toLowerCase()} details`;
+            headingButton.accessible_name = format(
+                isExpanded ? _("Hide %s details") : _("Show %s details"),
+                titleLabel.text.toLowerCase(),
+            );
         };
         headingButton.connect("clicked", () => setExpanded(!isExpanded));
         item.setDetails = (message, expandWhenChanged, resetExpansion = false) => {
@@ -388,7 +395,7 @@ export class CodexMeterPopupMenu {
             can_focus: false,
         });
         item.titleLabel = new St.Label({
-            text: "Codex Usage",
+            text: _("Codex Usage"),
             y_align: Clutter.ActorAlign.CENTER,
             style_class: "cx-usage-heading",
         });
@@ -410,20 +417,21 @@ function resetExpiryTime(credit) {
 }
 
 function formatResetCredit(credit, now, checking) {
-    const title = credit.title || "Usage limit reset";
+    const title = credit.title || _("Usage limit reset");
     const type = (credit.reset_type ?? "").replaceAll("_", " ");
     const showType =
         type && !title.toLowerCase().includes(type.toLowerCase()) && !/\([^)]*\)\s*$/.test(title);
+    const typeLabel = showType ? formatResetType(credit.reset_type) : "";
     const details = [
-        showType ? `${title} (${type.charAt(0).toUpperCase()}${type.slice(1)})` : title,
+        showType ? `${title} (${typeLabel.charAt(0).toUpperCase()}${typeLabel.slice(1)})` : title,
     ];
     const expiry = resetExpiryTime(credit);
     details.push(
         checking
-            ? "Checking…"
+            ? _("Checking…")
             : Number.isFinite(expiry)
-              ? `Expires in ${formatDuration((expiry - now) / 1000)}`
-              : "Expiry unknown",
+              ? format(_("Expires in %s"), formatDuration((expiry - now) / 1000))
+              : _("Expiry unknown"),
     );
     return details.join(" · ");
 }

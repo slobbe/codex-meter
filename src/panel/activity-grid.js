@@ -1,3 +1,4 @@
+import { _, format, N_ } from "../i18n.js";
 import Atk from "gi://Atk";
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
@@ -7,7 +8,12 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import { ACTIVITY_CELL_LABELS, ACTIVITY_GRID_DAYS } from "./activity-grid-model.js";
 
 const CELL_GAP = 2;
-const TIME_BANDS = ["midnight to 6 am", "6 am to noon", "noon to 6 pm", "6 pm to midnight"];
+const TIME_BANDS = [
+    N_("midnight to 6 am"),
+    N_("6 am to noon"),
+    N_("noon to 6 pm"),
+    N_("6 pm to midnight"),
+];
 
 /** @typedef {ReturnType<typeof import("./activity-grid-model.js").createActivityGridViewModel>} ActivityViewModel */
 
@@ -15,7 +21,7 @@ export class ActivityGrid {
     constructor() {
         this.item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: true });
         this.item.accessible_role = Atk.Role.SECTION;
-        this.item.get_accessible().set_description("Use arrow keys to inspect activity.");
+        this.item.get_accessible().set_description(_("Use arrow keys to inspect activity."));
         this.item.hide();
 
         const box = new St.BoxLayout({ x_expand: true, style_class: "cx-activity-grid" });
@@ -123,7 +129,12 @@ export class ActivityGrid {
             for (const [row, state] of day.cells.entries()) {
                 const cell = cells[row];
                 cell.style_class = `cx-activity-grid-cell cx-activity-grid-cell-${state}`;
-                cell.accessible_name = `${day.dateLabel}, ${TIME_BANDS[row]}: ${ACTIVITY_CELL_LABELS[state]}`;
+                cell.accessible_name = format(
+                    _("%s, %s: %s"),
+                    day.dateLabel,
+                    _(TIME_BANDS[row]),
+                    _(ACTIVITY_CELL_LABELS[state]),
+                );
             }
         }
         this.item.show();

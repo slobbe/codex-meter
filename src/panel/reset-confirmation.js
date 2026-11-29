@@ -1,8 +1,13 @@
+import { _, format } from "../i18n.js";
 import Clutter from "gi://Clutter";
 import St from "gi://St";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
-import { getBankedResetSkipMinutes, getImminentResetSeconds } from "../codex/usage/model.js";
-import { formatDuration } from "./view-model.js";
+import {
+    getBankedResetSkipMinutes,
+    getImminentResetSeconds,
+    getUsageQuotaLabel,
+} from "../codex/usage/model.js";
+import { formatDuration, formatResetType } from "./view-model.js";
 
 export function showBankedResetConfirmation(
     credit,
@@ -13,7 +18,10 @@ export function showBankedResetConfirmation(
         style_class: "cx-reset-dialog-content",
     });
     content.layout_manager.orientation = Clutter.Orientation.VERTICAL;
-    const title = createWrappingLabel(credit.title || "Usage limit reset", "cx-reset-dialog-title");
+    const title = createWrappingLabel(
+        credit.title || _("Usage limit reset"),
+        "cx-reset-dialog-title",
+    );
     content.add_child(title);
     dialog.label_actor = title;
 
@@ -24,8 +32,8 @@ export function showBankedResetConfirmation(
     if (credit.description) {
         details.add_child(createWrappingLabel(credit.description, "cx-reset-dialog-description"));
     }
-    addDetail(details, "Granted", formatDate(credit.granted_at));
-    addDetail(details, "Expires", formatDate(credit.expires_at));
+    addDetail(details, _("Granted"), formatDate(credit.granted_at));
+    addDetail(details, _("Expires"), formatDate(credit.expires_at));
     if (details.get_n_children() > 0) content.add_child(details);
 
     const nowSeconds = Date.now() / 1000;
@@ -35,19 +43,19 @@ export function showBankedResetConfirmation(
         const secondsLeft = getImminentResetSeconds(quota, nowSeconds, skipMinutes);
         if (secondsLeft === null) continue;
         resetsSoon = true;
-        const countdown = secondsLeft < 60 ? "less than 1 minute" : formatDuration(secondsLeft);
+        const countdown = secondsLeft < 60 ? _("less than 1 minute") : formatDuration(secondsLeft);
         content.add_child(
             createWrappingLabel(
-                `${quota.label} window: resets in ${countdown}.`,
+                format(_("%s window: resets in %s."), getUsageQuotaLabel(quota), countdown),
                 "cx-reset-dialog-message",
             ),
         );
     }
 
-    const resetType = credit.reset_type?.replaceAll("_", " ") || "banked";
+    const resetType = formatResetType(credit.reset_type || "banked");
     content.add_child(
         createWrappingLabel(
-            `This will consume this ${resetType} reset. This action cannot be undone`,
+            format(_("This will consume this %s reset. This action cannot be undone"), resetType),
             "cx-reset-dialog-message",
         ),
     );
@@ -59,12 +67,12 @@ export function showBankedResetConfirmation(
         dialog.close();
     };
     const cancel = dialog.addButton({
-        label: "Cancel",
+        label: _("Cancel"),
         action: finish(onCancel),
         key: Clutter.KEY_Escape,
     });
     dialog.addButton({
-        label: resetsSoon ? "Redeem anyway" : "Redeem",
+        label: resetsSoon ? _("Redeem anyway") : _("Redeem"),
         action: finish(onConfirm),
     });
     dialog.setInitialKeyFocus(cancel);
@@ -77,7 +85,9 @@ export function showBankedResetConfirmation(
 
 function addDetail(container, label, value) {
     if (!value) return;
-    container.add_child(createWrappingLabel(`${label}: ${value}`, "cx-reset-dialog-detail"));
+    container.add_child(
+        createWrappingLabel(format(_("%s: %s"), label, value), "cx-reset-dialog-detail"),
+    );
 }
 
 function createWrappingLabel(text, styleClass) {
@@ -95,7 +105,8 @@ function formatDate(value) {
     if (!value) return null;
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return null;
-    return date.toLocaleString("en-GB", {
+    // Translators: BCP 47 locale for the date and time in the confirmation dialog.
+    return date.toLocaleString(_("en-GB"), {
         day: "2-digit",
         month: "short",
         year: "numeric",
