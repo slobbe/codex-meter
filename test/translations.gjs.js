@@ -19,16 +19,52 @@ function equal(actual, expected) {
     }
 }
 
-const russian = language === "ru";
-equal(_("Preferences"), russian ? "Настройки" : "Preferences");
-equal(formatDuration(5400), russian ? "1 ч 30 мин" : "1h 30m");
-equal(formatUsageValue("25%", "left"), russian ? "Осталось 25%" : "25% left");
-equal(
+const expected = {
+    en: [
+        "Preferences",
+        "1h 30m",
+        "25% left",
+        "Activity over 28 days",
+        "2 hours",
+        "5 hours",
+        "21 hours",
+        "1 second",
+        "2 seconds",
+    ],
+    ru: [
+        "Настройки",
+        "1 ч 30 мин",
+        "Осталось 25%",
+        "Активность за 28 дней",
+        "2 часа",
+        "5 часов",
+        "21 час",
+        "1 секунда",
+        "2 секунды",
+    ],
+    de: [
+        "Einstellungen",
+        "1 Std. 30 Min.",
+        "25% übrig",
+        "Aktivität über 28 Tage",
+        "2 Stunden",
+        "5 Stunden",
+        "21 Stunden",
+        "1 Sekunde",
+        "2 Sekunden",
+    ],
+}[language];
+const actual = [
+    _("Preferences"),
+    formatDuration(5400),
+    formatUsageValue("25%", "left"),
     createActivityGridViewModel(null).title,
-    russian ? "Активность за 28 дней" : "Activity over 28 days",
-);
-equal(getUsageWindowMetadata(7200, true).label, russian ? "2 часа" : "2 hours");
-equal(getUsageWindowMetadata(18000, true).label, russian ? "5 часов" : "5 hours");
-equal(getUsageWindowMetadata(75600, true).label, russian ? "21 час" : "21 hours");
+    getUsageWindowMetadata(7200, true).label,
+    getUsageWindowMetadata(18000, true).label,
+    getUsageWindowMetadata(75600, true).label,
+    getUsageWindowMetadata(1, true).label,
+    getUsageWindowMetadata(2, true).label,
+];
+for (const [index, value] of actual.entries()) equal(value, expected[index]);
 equal(getUsageWindowMetadata(18000).label, "5 hours");
 print(`Gettext checks passed (${language})`);

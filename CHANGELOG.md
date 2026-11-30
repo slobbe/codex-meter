@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Added Russian localization (thanks to [falbue](https://github.com/falbue)).
+- Added German localization.
 
 ## v0.13.0 (2026-11-26)
 

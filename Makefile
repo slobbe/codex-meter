@@ -23,7 +23,7 @@ help:
 		'  make prepare VERSION=x.y.z   Update versions and date [Unreleased] notes (no commit or tag)' \
 		'' \
 		'Install GNU Gettext to build the extension and validate translations.' \
-		'Generate the ru_RU.UTF-8 locale to run the translation smoke test.' \
+		'Generate the de_DE.UTF-8 and ru_RU.UTF-8 locales to run the translation smoke tests.' \
 		'Run npm ci first to install development dependencies.' \
 		'After installing or reloading, log out and back in if changes do not appear.'
 
@@ -53,7 +53,8 @@ check-translations:
 		msgcmp "$$catalog" "$(POT)"; \
 	done; \
 	LC_ALL=C LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" en; \
-	LC_ALL=ru_RU.UTF-8 LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" ru
+	LC_ALL=ru_RU.UTF-8 LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" ru; \
+		LC_ALL=de_DE.UTF-8 LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" de
 
 define compile-translations
 for catalog in $(PO_FILES); do \
