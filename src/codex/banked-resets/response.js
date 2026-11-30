@@ -1,3 +1,4 @@
+import { _ } from "../../i18n.js";
 // @ts-check
 
 import { CodexError } from "../error.js";
@@ -94,16 +95,19 @@ export function toRedeemResponse(response) {
             }
             return /** @type {{code: "reset", windows_reset?: number}} */ (response);
         case "nothing_to_reset":
-            failureMessage =
-                "Reset not redeemed. Codex reported nothing to reset. Keep this reset for later.";
+            failureMessage = _(
+                "Reset not redeemed. Codex reported nothing to reset. Keep this reset for later.",
+            );
             break;
         case "no_credit":
-            failureMessage =
-                "Reset not redeemed. The selected reset is unavailable. Choose another reset.";
+            failureMessage = _(
+                "Reset not redeemed. The selected reset is unavailable. Choose another reset.",
+            );
             break;
         case "already_redeemed":
-            failureMessage =
-                "Reset not redeemed. The selected reset was already redeemed. Choose another reset.";
+            failureMessage = _(
+                "Reset not redeemed. The selected reset was already redeemed. Choose another reset.",
+            );
             break;
         default:
             throwUnexpected("code is missing or not a recognized redemption outcome");
@@ -166,7 +170,7 @@ function isObject(value) {
 function throwUnexpected(message) {
     throw new CodexError(
         "unexpected-response",
-        "Codex returned banked reset data this extension does not understand.",
+        _("Codex returned banked reset data this extension does not understand."),
         `Unexpected Codex banked reset API response shape: ${message}`,
     );
 }

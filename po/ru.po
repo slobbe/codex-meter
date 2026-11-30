@@ -1,0 +1,857 @@
+# Russian translation for Codex Meter.
+# This file is distributed under the same license as Codex Meter.
+msgid ""
+msgstr ""
+"Project-Id-Version: Codex Meter\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 16:47+0500\n"
+"PO-Revision-Date: 2026-11-29 00:00+0000\n"
+"Last-Translator: Codex Meter contributors\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "Unable to load banked Codex reset details. Try again later."
+msgstr ""
+"Не удалось загрузить сведения о сохранённых сбросах Codex. Повторите попытку "
+"позже."
+
+msgid "The Codex account changed. Choose a reset from the current account."
+msgstr "Аккаунт Codex изменился. Выберите сброс для текущего аккаунта."
+
+msgid ""
+"The selected banked Codex reset is no longer available. Choose another reset."
+msgstr "Выбранный сохранённый сброс Codex больше недоступен. Выберите другой."
+
+msgid "Banked Codex reset redeemed."
+msgstr "Сохранённый сброс Codex использован."
+
+#, javascript-format
+msgid "%s usage window exhausted."
+msgstr "Квота за период «%s» исчерпана."
+
+#, javascript-format
+msgid "%s usage window is running low: %s left."
+msgstr "Квота за период «%s» заканчивается. Осталось %s."
+
+msgid "Codex account usage limit reached."
+msgstr "Достигнут лимит использования аккаунта Codex."
+
+#, javascript-format
+msgid "%s usage window reset."
+msgstr "Квота за период «%s» обновлена."
+
+msgid "Expiring banked Codex reset redeemed automatically."
+msgstr ""
+"Сохранённый сброс Codex использован автоматически перед истечением срока."
+
+msgid "Banked Codex reset redeemed automatically near a usage limit."
+msgstr ""
+"Сохранённый сброс Codex использован автоматически из-за малого остатка квоты."
+
+msgid "Unknown banked reset failure"
+msgstr "Неизвестная ошибка при использовании сохранённого сброса"
+
+#, javascript-format
+msgid "Banked Codex reset redemption failed: %s"
+msgstr "Не удалось использовать сохранённый сброс Codex: %s"
+
+msgid "Codex usage refresh failed. Try again later."
+msgstr ""
+"Не удалось обновить данные об использовании Codex. Повторите попытку позже."
+
+msgid ""
+"Codex access token is missing or invalid. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+"Токен доступа Codex отсутствует или недействителен. Выберите действительный "
+"файл учётных данных Codex в настройках или войдите снова."
+
+msgid "The Codex token does not match the selected account. Sign in again."
+msgstr "Токен Codex не соответствует выбранному аккаунту. Войдите снова."
+
+msgid "The Codex account changed. Try again with the current account."
+msgstr "Аккаунт Codex изменился. Повторите попытку с текущим аккаунтом."
+
+msgid ""
+"Codex auth file must contain a JSON object. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+"Файл учётных данных Codex должен содержать объект JSON. Выберите "
+"действительный файл учётных данных Codex в настройках или войдите снова."
+
+msgid ""
+"Codex auth file contains invalid JSON. Select a valid Codex credentials file "
+"in Preferences or sign in again."
+msgstr ""
+"Файл учётных данных Codex содержит некорректный JSON. Выберите "
+"действительный файл учётных данных Codex в настройках или войдите снова."
+
+msgid ""
+"Codex auth file is missing. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+"Файл учётных данных Codex не найден. Выберите действительный файл учётных "
+"данных Codex в настройках или войдите снова."
+
+msgid ""
+"Codex auth file could not be read. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+"Не удалось прочитать файл учётных данных Codex. Выберите действительный файл "
+"учётных данных Codex в настройках или войдите снова."
+
+msgid "Codex returned a malformed banked reset response."
+msgstr "Codex вернул некорректный ответ на запрос сохранённых сбросов."
+
+msgid "Codex returned an unexpected banked reset response format."
+msgstr ""
+"Codex вернул ответ на запрос сохранённых сбросов в неожиданном формате."
+
+msgid ""
+"Codex banked resets could not be reached. Check your network and try again."
+msgstr ""
+"Не удалось получить сохранённые сбросы Codex. Проверьте подключение к сети и "
+"повторите попытку."
+
+msgid "Codex returned a banked reset response that is too large."
+msgstr "Ответ Codex на запрос сохранённых сбросов слишком велик."
+
+msgid "Codex authentication expired. Please run `codex login` again."
+msgstr ""
+"Срок действия авторизации Codex истёк. Снова выполните команду `codex login`."
+
+msgid "Codex banked reset request failed. Try again later."
+msgstr ""
+"Не удалось выполнить запрос сохранённых сбросов Codex. Повторите попытку "
+"позже."
+
+msgid "Codex returned an empty banked reset response."
+msgstr "Codex вернул пустой ответ на запрос сохранённых сбросов."
+
+msgid "Check banked Codex resets again before redeeming."
+msgstr "Перед использованием сброса заново проверьте сохранённые сбросы Codex."
+
+msgid ""
+"Reset not redeemed. Codex reported nothing to reset. Keep this reset for "
+"later."
+msgstr ""
+"Сброс не использован. Codex сообщил, что сбрасывать нечего. Сохраните его на "
+"будущее."
+
+msgid ""
+"Reset not redeemed. The selected reset is unavailable. Choose another reset."
+msgstr "Сброс не использован. Выбранный сброс недоступен. Выберите другой."
+
+msgid ""
+"Reset not redeemed. The selected reset was already redeemed. Choose another "
+"reset."
+msgstr ""
+"Сброс не использован. Выбранный сброс уже был использован. Выберите другой."
+
+msgid "Codex returned banked reset data this extension does not understand."
+msgstr ""
+"Расширение не распознало данные о сохранённых сбросах, полученные от Codex."
+
+msgid "Codex returned a malformed response."
+msgstr "Codex вернул некорректный ответ."
+
+msgid "Codex returned an unexpected response format."
+msgstr "Codex вернул ответ в неожиданном формате."
+
+msgid "Codex usage could not be reached. Check your network and try again."
+msgstr ""
+"Не удалось получить данные об использовании Codex. Проверьте подключение к "
+"сети и повторите попытку."
+
+msgid "Codex returned a response that is too large."
+msgstr "Ответ Codex слишком велик."
+
+msgid "Codex returned an empty response."
+msgstr "Codex вернул пустой ответ."
+
+msgid "Usage"
+msgstr "Использование"
+
+msgid "Weekly"
+msgstr "Неделя"
+
+#, javascript-format
+msgid "%d week"
+msgid_plural "%d weeks"
+msgstr[0] "%d неделя"
+msgstr[1] "%d недели"
+msgstr[2] "%d недель"
+
+msgid "Hourly"
+msgstr "Час"
+
+#, javascript-format
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d час"
+msgstr[1] "%d часа"
+msgstr[2] "%d часов"
+
+#, javascript-format
+msgid "%d second"
+msgid_plural "%d seconds"
+msgstr[0] "%d секунда"
+msgstr[1] "%d секунды"
+msgstr[2] "%d секунд"
+
+msgid "Codex returned data this extension does not understand."
+msgstr "Расширение не распознало данные, полученные от Codex."
+
+msgid "Future"
+msgstr "Будущий период"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "No activity"
+msgstr "Нет активности"
+
+msgid "Low activity"
+msgstr "Низкая активность"
+
+msgid "Medium activity"
+msgstr "Средняя активность"
+
+msgid "High activity"
+msgstr "Высокая активность"
+
+#, javascript-format
+msgid "Activity over %d day"
+msgid_plural "Activity over %d days"
+msgstr[0] "Активность за %d день"
+msgstr[1] "Активность за %d дня"
+msgstr[2] "Активность за %d дней"
+
+#, javascript-format
+msgid "6-hour blocks: %d active, %d with no activity, %d with no data."
+msgstr ""
+"Шестичасовые интервалы: с активностью — %d, без активности — %d, без данных "
+"— %d."
+
+msgid "midnight to 6 am"
+msgstr "с 00:00 до 06:00"
+
+msgid "6 am to noon"
+msgstr "с 06:00 до 12:00"
+
+msgid "noon to 6 pm"
+msgstr "с 12:00 до 18:00"
+
+msgid "6 pm to midnight"
+msgstr "с 18:00 до 00:00"
+
+msgid "Use arrow keys to inspect activity."
+msgstr "Используйте клавиши со стрелками для просмотра активности."
+
+#, javascript-format
+msgid "%s, %s: %s"
+msgstr "%s, %s: %s"
+
+msgid "Unable to load usage"
+msgstr "Не удалось загрузить данные об использовании"
+
+msgid "Banked Resets"
+msgstr "Сохранённые сбросы"
+
+msgid "Loading usage…"
+msgstr "Загрузка данных об использовании…"
+
+msgid "Refreshing…"
+msgstr "Обновление…"
+
+msgid "Not refreshed yet"
+msgstr "Данные ещё не обновлялись"
+
+#, javascript-format
+msgid "Banked Resets (%d)"
+msgstr "Сохранённые сбросы (%d)"
+
+msgid "Loading banked resets…"
+msgstr "Загрузка сохранённых сбросов…"
+
+#, javascript-format
+msgid "Banked resets unavailable: %s"
+msgstr "Сохранённые сбросы недоступны: %s"
+
+msgid "Banked resets unavailable"
+msgstr "Сохранённые сбросы недоступны"
+
+msgid "Redeeming reset…"
+msgstr "Применение сброса…"
+
+msgid "No banked resets available"
+msgstr "Нет доступных сохранённых сбросов"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Preferences"
+msgstr "Настройки"
+
+msgid "resets in --"
+msgstr "До сброса: —"
+
+#, javascript-format
+msgid "Hide %s details"
+msgstr "Скрыть подробности: %s"
+
+#, javascript-format
+msgid "Show %s details"
+msgstr "Показать подробности: %s"
+
+msgid "Codex Usage"
+msgstr "Использование Codex"
+
+msgid "Usage limit reset"
+msgstr "Сброс лимита использования"
+
+msgid "Checking…"
+msgstr "Проверка…"
+
+#, javascript-format
+msgid "Expires in %s"
+msgstr "Срок истекает через %s"
+
+msgid "Expiry unknown"
+msgstr "Срок действия неизвестен"
+
+msgid "Granted"
+msgstr "Получен"
+
+msgid "Expires"
+msgstr "Действует до"
+
+msgid "less than 1 minute"
+msgstr "меньше минуты"
+
+#, javascript-format
+msgid "%s window: resets in %s."
+msgstr "До сброса квоты за период «%s»: %s."
+
+#, javascript-format
+msgid "This will consume this %s reset. This action cannot be undone"
+msgstr "Будет использован сброс «%s». Это действие нельзя отменить"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Redeem"
+msgstr "Использовать"
+
+msgid "Redeem anyway"
+msgstr "Всё равно использовать"
+
+#, javascript-format
+msgid "%s: %s"
+msgstr "%s: %s"
+
+#. Translators: BCP 47 locale for the date and time in the confirmation dialog.
+msgid "en-GB"
+msgstr "ru-RU"
+
+msgid "Loading usage"
+msgstr "Загрузка данных об использовании"
+
+msgid "Usage unavailable"
+msgstr "Данные об использовании недоступны"
+
+msgid "unavailable"
+msgstr "нет данных"
+
+#, javascript-format
+msgid "Last refreshed at %s"
+msgstr "Последнее обновление в %s"
+
+msgid "Showing cached data"
+msgstr "Показаны сохранённые данные"
+
+#, javascript-format
+msgid "Refresh failed: %s"
+msgstr "Не удалось обновить данные: %s"
+
+#, javascript-format
+msgid ""
+"resets in --\n"
+"(%s)"
+msgstr ""
+"До сброса: —\n"
+"(%s)"
+
+#, javascript-format
+msgid "resets in %s"
+msgstr "До сброса %s"
+
+#, javascript-format
+msgid ""
+"resets in %s\n"
+"(%s)"
+msgstr ""
+"До сброса %s\n"
+"(%s)"
+
+#, javascript-format
+msgid "%dd"
+msgstr "%d дн."
+
+#, javascript-format
+msgid "%dd %dh"
+msgstr "%d дн. %d ч"
+
+#, javascript-format
+msgid "%dh"
+msgstr "%d ч"
+
+#, javascript-format
+msgid "%dh %dm"
+msgstr "%d ч %d мин"
+
+#, javascript-format
+msgid "%dm"
+msgstr "%d мин"
+
+msgid "Quota exhausted"
+msgstr "Квота исчерпана"
+
+msgid "Pace: safe"
+msgstr "При текущем темпе квоты хватит"
+
+#, javascript-format
+msgid "Pace: runs out ~%s early"
+msgstr "Квота закончится примерно на %s раньше сброса"
+
+#, javascript-format
+msgid "Pace: runs out in ~%s"
+msgstr "Квота закончится примерно через %s"
+
+#, javascript-format
+msgid "%s left"
+msgstr "Осталось %s"
+
+#, javascript-format
+msgid "%s used"
+msgstr "Использовано %s"
+
+msgid "banked"
+msgstr "сохранённый"
+
+msgid "weekly"
+msgstr "недельный"
+
+msgid "usage limit"
+msgstr "лимит использования"
+
+msgid "Credentials"
+msgstr "Учётные данные"
+
+msgid "Credentials file"
+msgstr "Файл учётных данных"
+
+msgid "Browse…"
+msgstr "Обзор…"
+
+msgid "Reset to default credentials file."
+msgstr "Восстановить путь к файлу учётных данных по умолчанию."
+
+msgid "Could not save the credentials file setting."
+msgstr "Не удалось сохранить настройку файла учётных данных."
+
+msgid "Could not verify this file. Select a readable Codex credentials file."
+msgstr ""
+"Не удалось проверить файл. Выберите доступный для чтения файл учётных данных "
+"Codex."
+
+msgid "Select credentials file"
+msgstr "Выберите файл учётных данных"
+
+msgid "Select"
+msgstr "Выбрать"
+
+msgid "JSON files (*.json)"
+msgstr "Файлы JSON (*.json)"
+
+msgid "Select a local credentials file."
+msgstr "Выберите локальный файл учётных данных."
+
+msgid "Banked resets"
+msgstr "Сохранённые сбросы"
+
+msgid "Auto-redeem expiring resets"
+msgstr "Применять сбросы перед истечением срока"
+
+msgid "Redeem a banked reset automatically within 1 hour of expiry."
+msgstr ""
+"Автоматически использовать сохранённый сброс, когда до истечения его срока "
+"остаётся не более часа."
+
+msgid "Auto-redeem on low remaining usage"
+msgstr "Применять сброс при малом остатке квоты"
+
+msgid "Redeem below 2% remaining unless the window resets soon."
+msgstr ""
+"Использовать сброс, когда остаётся менее 2 % квоты, если плановый сброс ещё "
+"не скоро."
+
+msgid "Wait for scheduled reset"
+msgstr "Дождаться планового сброса"
+
+msgid "Keep banked reset if scheduled reset comes soon."
+msgstr "Не использовать сохранённый сброс, если скоро наступит плановый."
+
+msgid "Refresh usage to see your windows."
+msgstr "Обновите данные об использовании, чтобы увидеть периоды действия квот."
+
+msgid "5 hour"
+msgstr "5 часов"
+
+#, javascript-format
+msgid "%s window"
+msgstr "Период «%s»"
+
+#, javascript-format
+msgid "Set to 0 to never skip. Set to %s to disable auto-redeem."
+msgstr ""
+"Укажите 0, чтобы не пропускать сбросы, или %s, чтобы отключить автосброс."
+
+msgid "Set to 0 to never skip."
+msgstr "Укажите 0, чтобы не пропускать сбросы."
+
+#, javascript-format
+msgid "%s (minutes)"
+msgstr "%s (минуты)"
+
+msgid "Notifications"
+msgstr "Уведомления"
+
+msgid "Usage notifications"
+msgstr "Уведомления об использовании"
+
+msgid ""
+"Notify when a usage window runs low, is exhausted, or resets after "
+"exhaustion."
+msgstr ""
+"Сообщать, когда квота заканчивается, исчерпана или обновлена после "
+"исчерпания."
+
+msgid "Warning threshold (% left)"
+msgstr "Порог предупреждения (% остатка)"
+
+msgid "Warn when remaining usage reaches this threshold."
+msgstr "Предупреждать, когда остаток квоты достигает этого порога."
+
+msgid "Appearance"
+msgstr "Внешний вид"
+
+msgid "Percentage meaning"
+msgstr "Отображаемый процент"
+
+msgid "Show remaining or used capacity."
+msgstr "Показывать оставшуюся или использованную квоту."
+
+msgid "% left"
+msgstr "% остатка"
+
+msgid "% used"
+msgstr "% использовано"
+
+msgid "Indicator icon"
+msgstr "Значок индикатора"
+
+msgid "Icon shown in the top panel."
+msgstr "Значок на верхней панели."
+
+msgid "'CX' monogram"
+msgstr "Монограмма «CX»"
+
+msgid "Indicator progress style"
+msgstr "Вид индикатора использования"
+
+msgid "How usage appears in the top panel."
+msgstr "Как отображается использование на верхней панели."
+
+msgid "Bar"
+msgstr "Полоса"
+
+msgid "Circle"
+msgstr "Кольцо"
+
+msgid "Number"
+msgstr "Число"
+
+msgid "Background refresh"
+msgstr "Фоновое обновление"
+
+msgid "Interval (minutes)"
+msgstr "Интервал (минуты)"
+
+msgid "Set to 0 to refresh manually."
+msgstr "Укажите 0, чтобы обновлять данные вручную."
+
+msgid "About"
+msgstr "О расширении"
+
+msgid ""
+"Track your Codex usage limits from the panel. See remaining quota, resets "
+"times, usage trends, and estimates of whether your quota will last until it "
+"resets.\n"
+"\n"
+"Redeem banked resets directly, or enable automatic redemption before expiry "
+"or when remaining quota runs low.\n"
+"\n"
+"Uses your existing Codex CLI or ChatGPT desktop credentials.\n"
+"\n"
+"*Not affiliated with or endorsed by OpenAI.*"
+msgstr ""
+"Следите за лимитами Codex на верхней панели. Расширение показывает остаток "
+"квоты, время сброса, динамику использования и прогноз, хватит ли квоты до "
+"сброса.\n"
+"\n"
+"Применяйте сохранённые сбросы вручную или автоматически, когда истекает их "
+"срок или заканчивается квота.\n"
+"\n"
+"Используются учётные данные Codex CLI или приложения ChatGPT.\n"
+"\n"
+"*Расширение не связано с OpenAI и не одобрено этой компанией.*"
+
+msgid ""
+"Local Codex credentials file. A leading ~/ is resolved to the user's home "
+"directory."
+msgstr ""
+"Локальный файл учётных данных Codex. Начальное ~/ обозначает домашний "
+"каталог пользователя."
+
+msgid "Show percentages as"
+msgstr "Вид отображения процентов"
+
+msgid "Icon"
+msgstr "Значок"
+
+msgid "Display mode"
+msgstr "Режим отображения"
+
+msgid "Background refresh interval (minutes)"
+msgstr "Интервал фонового обновления (минуты)"
+
+msgid "Auto-redeem when remaining usage is low"
+msgstr "Автосброс при малом остатке квоты"
+
+msgid ""
+"Redeem the banked reset nearest to expiry when an eligible window has less "
+"than 2% quota remaining. Skip windows that reset soon. Check only after a "
+"successful usage refresh."
+msgstr ""
+"Использовать сохранённый сброс с ближайшим сроком истечения, когда в "
+"подходящем периоде остаётся менее 2 % квоты. Пропускать периоды, в которых "
+"скоро наступит плановый сброс. Проверять только после успешного обновления "
+"данных."
+
+msgid "Low-quota redemption policy migration completed"
+msgstr "Перенос настройки автосброса при малом остатке завершён"
+
+msgid ""
+"Records the one-time reset of the low-quota redemption opt-in when its "
+"threshold and window rules changed."
+msgstr ""
+"Отмечает однократное отключение автосброса при малом остатке после изменения "
+"порога и правил для периодов."
+
+msgid "Skip periods for banked resets"
+msgstr "Интервалы ожидания для сохранённых сбросов"
+
+msgid ""
+"Minutes before a scheduled reset to skip low-quota auto-redemption, by usage "
+"window ID. Set a window to 0 to turn off its skip period. Set the full "
+"window length to disable low-quota auto-redemption for that window."
+msgstr ""
+"Число минут перед плановым сбросом, в течение которых автосброс при малом "
+"остатке квоты пропускается. Значения задаются по идентификаторам периодов. "
+"Укажите 0, чтобы убрать ожидание, или полную длительность периода, чтобы "
+"отключить автосброс для него."
+
+msgid ""
+"Notify after successful usage refreshes when a window runs low, is "
+"exhausted, or resets after exhaustion. Send each alert once per window per "
+"quota cycle. Exclude banked resets. Clear notification state when "
+"notifications or the extension are disabled."
+msgstr ""
+"После успешного обновления данных сообщать, когда квота заканчивается, "
+"исчерпана или обновлена после исчерпания. Отправлять каждое уведомление один "
+"раз за цикл квоты для каждого периода. Не учитывать сохранённые сбросы. "
+"Сбрасывать состояние уведомлений при отключении уведомлений или расширения."
+
+msgid ""
+"Percentage remaining at or below which to warn when usage notifications are "
+"enabled."
+msgstr ""
+"Остаток квоты в процентах, при достижении которого срабатывает "
+"предупреждение, если уведомления об использовании включены."
+
+msgid "Added"
+msgstr "Добавлено"
+
+msgid "Added Russian localization."
+msgstr "Добавлена русская локализация."
+
+msgid ""
+"Added a setting to select a local credentials file. The default is `~/.codex/"
+"auth.json`."
+msgstr ""
+"Добавлена настройка выбора локального файла учётных данных. По умолчанию "
+"используется `~/.codex/auth.json`."
+
+msgid ""
+"Added optional alerts when quota runs low, runs out, or resets on schedule "
+"after exhaustion. The low-quota threshold is configurable."
+msgstr ""
+"Добавлены отключаемые уведомления о малом остатке, исчерпании и плановом "
+"обновлении исчерпанной квоты. Порог предупреждения можно настроить."
+
+msgid ""
+"Added an About window in preferences with the version, release notes, "
+"credits, license, and project links."
+msgstr ""
+"В настройки добавлено окно «О расширении» с версией, списком изменений, "
+"сведениями об авторах, лицензией и ссылками на проект."
+
+msgid "Changed"
+msgstr "Изменено"
+
+msgid "The Refresh button updates both usage and banked resets."
+msgstr ""
+"Кнопка «Обновить» обновляет данные об использовании и сохранённых сбросах."
+
+msgid ""
+"Replaced the configurable auto-redemption threshold with a fixed trigger "
+"below 2% remaining quota. Low-quota auto-redemption must be enabled again "
+"after upgrading."
+msgstr ""
+"Настраиваемый порог автосброса заменён фиксированным: менее 2 % оставшейся "
+"квоты. После обновления автосброс при малом остатке нужно включить заново."
+
+msgid ""
+"Replaced the auto-redemption window selector with a skip period before the "
+"scheduled reset for each window."
+msgstr ""
+"Вместо выбора периода для автосброса теперь можно настроить интервал "
+"ожидания до планового сброса для каждого периода."
+
+msgid ""
+"The manual redemption dialog shows how soon a window will reset if it is "
+"within its skip period. Cancel has initial keyboard focus."
+msgstr ""
+"При ручном применении сброса диалог показывает, сколько времени осталось до "
+"планового сброса, если уже начался интервал ожидания. Начальный фокус "
+"получает кнопка «Отмена»."
+
+msgid ""
+"Replaced the weekly activity chart with a four-week grid with six-hour "
+"blocks in the GNOME accent color."
+msgstr ""
+"Недельный график активности заменён сеткой на четыре недели с шестичасовыми "
+"интервалами и акцентным цветом GNOME."
+
+msgid "Kept cached usage and history separate by account and credentials file."
+msgstr ""
+"Сохранённые данные об использовании и история ведутся отдельно для каждого "
+"аккаунта и файла учётных данных."
+
+msgid "Increased local usage history retention from 21 to 30 days."
+msgstr ""
+"Срок хранения локальной истории использования увеличен с 21 до 30 дней."
+
+msgid ""
+"Moved popup warnings and errors above the footer. Improved readability and "
+"made keyboard focus easier to see."
+msgstr ""
+"Предупреждения и ошибки перемещены выше нижней части всплывающего меню. "
+"Улучшена читаемость, а фокус клавиатуры стал заметнее."
+
+msgid ""
+"Improved screen reader access to panel quota values and the reset "
+"confirmation."
+msgstr ""
+"Улучшено озвучивание значений квоты на панели и диалога подтверждения сброса."
+
+msgid "Fixed"
+msgstr "Исправлено"
+
+msgid "Fixed preferences not opening on GNOME Shell 45 and 46."
+msgstr "Исправлено открытие настроек в GNOME Shell 45 и 46."
+
+msgid "Fixed reset confirmation when GNOME animations are off."
+msgstr "Исправлен диалог подтверждения сброса при отключённых анимациях GNOME."
+
+msgid ""
+"Prevented redemption if the active account changes after a banked reset is "
+"selected."
+msgstr ""
+"Сброс больше не применяется, если активный аккаунт изменился после его "
+"выбора."
+
+msgid ""
+"Fixed low-quota auto-redemption missing a trigger during an expiry check or "
+"selecting the wrong reset when an expiry date is missing."
+msgstr ""
+"Исправлены пропуск автосброса при малом остатке во время проверки срока "
+"действия и выбор неверного сброса при отсутствии даты истечения."
+
+msgid ""
+"Fixed the delay in checking banked resets after turning automatic redemption "
+"off and back on."
+msgstr ""
+"Устранена задержка проверки сохранённых сбросов после повторного включения "
+"автоматического применения."
+
+msgid ""
+"Fixed expired resets and stale expiry times appearing when the menu opens."
+msgstr ""
+"При открытии меню больше не отображаются просроченные сбросы и устаревшее "
+"время истечения."
+
+msgid ""
+"Fixed unavailable resets remaining in the menu after a redemption attempt."
+msgstr ""
+"Недоступные сбросы больше не остаются в меню после попытки их применения."
+
+msgid "Fixed refreshes not timing out when a server sends data too slowly."
+msgstr ""
+"Обновление прерывается по тайм-ауту, если сервер передаёт данные слишком "
+"медленно."
+
+msgid "Fixed the refresh interval control accepting values above 30 minutes."
+msgstr "Интервал обновления больше нельзя установить выше 30 минут."
+
+msgid "Disabled editing for preferences locked by system policy."
+msgstr ""
+"Настройки, заблокированные системной политикой, больше нельзя изменить."
+
+msgid "Fixed usage predictions using history dated after the current snapshot."
+msgstr ""
+"Прогнозы больше не используют записи истории, датированные позже текущего "
+"снимка данных."
+
+msgid "Fixed damaged history entries hiding valid usage history."
+msgstr ""
+"Повреждённые записи больше не скрывают корректные данные истории "
+"использования."
+
+msgid "Fixed partial writes truncating new usage history entries."
+msgstr "Неполная запись больше не обрезает новые строки истории использования."
+
+msgid "Fixed pauses in GNOME Shell when processing large usage histories."
+msgstr ""
+"Устранены задержки GNOME Shell при обработке больших файлов истории "
+"использования."
+
+msgid "Fixed the usage menu showing a full quota bar while loading."
+msgstr ""
+"Во время загрузки в меню больше не отображается заполненная шкала квоты."

@@ -1,3 +1,4 @@
+import { _ } from "../i18n.js";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import { CodexError } from "../codex/error.js";
@@ -31,14 +32,14 @@ function parseApiResponse(text, url, config) {
         const message = error instanceof Error ? error.message : "Unknown JSON parse error";
         throw new CodexError(
             "malformed-response",
-            config.messages.malformedResponse,
+            _(config.messages.malformedResponse),
             `Failed to parse JSON response from ${url}: ${message}`,
         );
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
         throw new CodexError(
             "malformed-response",
-            config.messages.unexpectedResponseFormat,
+            _(config.messages.unexpectedResponseFormat),
             `Expected JSON object response from ${url}`,
         );
     }
@@ -126,14 +127,14 @@ export async function fetchJson(url, config, options = {}) {
                   : String(error);
             throw new CodexError(
                 "network",
-                config.messages.networkUnavailable,
+                _(config.messages.networkUnavailable),
                 `Request to ${url} failed while receiving a response: ${message}`,
             );
         }
         if (data === null) {
             throw new CodexError(
                 "malformed-response",
-                config.messages.responseTooLarge,
+                _(config.messages.responseTooLarge),
                 `Response from ${url} exceeded ${MAX_RESPONSE_BYTES} bytes`,
             );
         }
@@ -144,16 +145,16 @@ export async function fetchJson(url, config, options = {}) {
             if (message.statusCode === 401 || message.statusCode === 403) {
                 throw new CodexError(
                     "unauthorized",
-                    config.messages.unauthorized,
+                    _(config.messages.unauthorized),
                     technicalMessage,
                 );
             }
-            throw new CodexError("network", config.messages.refreshFailed, technicalMessage);
+            throw new CodexError("network", _(config.messages.refreshFailed), technicalMessage);
         }
         if (data.length === 0) {
             throw new CodexError(
                 "malformed-response",
-                config.messages.emptyResponse,
+                _(config.messages.emptyResponse),
                 `Received empty response body from ${url}`,
             );
         }

@@ -15,6 +15,8 @@ const extensionUrl = new URL("../src/extension.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const runtime = { monitors: [], indicators: [], events: [], panel: [] };
     export class Extension {
+        gettext(message) { return message; }
+        ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
         getSettings() { return this.settings; }
     }
     export class CodexMonitor {

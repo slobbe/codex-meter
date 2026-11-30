@@ -1,3 +1,4 @@
+import { N_ } from "../../i18n.js";
 import { fetchJson } from "../../io/http.js";
 import { createCodexAuthHeaders, getCodexCredentials } from "../auth/auth.js";
 import { toUsageSnapshot } from "./response.js";
@@ -6,13 +7,15 @@ const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 
 const CODEX_API_CONFIG = {
     messages: {
-        malformedResponse: "Codex returned a malformed response.",
-        unexpectedResponseFormat: "Codex returned an unexpected response format.",
-        networkUnavailable: "Codex usage could not be reached. Check your network and try again.",
-        responseTooLarge: "Codex returned a response that is too large.",
-        unauthorized: "Codex authentication expired. Please run `codex login` again.",
-        refreshFailed: "Codex usage refresh failed. Try again later.",
-        emptyResponse: "Codex returned an empty response.",
+        malformedResponse: N_("Codex returned a malformed response."),
+        unexpectedResponseFormat: N_("Codex returned an unexpected response format."),
+        networkUnavailable: N_(
+            "Codex usage could not be reached. Check your network and try again.",
+        ),
+        responseTooLarge: N_("Codex returned a response that is too large."),
+        unauthorized: N_("Codex authentication expired. Please run `codex login` again."),
+        refreshFailed: N_("Codex usage refresh failed. Try again later."),
+        emptyResponse: N_("Codex returned an empty response."),
     },
 };
 

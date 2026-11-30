@@ -74,6 +74,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+        if (specifier.endsWith("/i18n.js")) return nextResolve(specifier, context);
         if (context.parentURL === indicatorUrl) return { url: stubUrl, shortCircuit: true };
         return nextResolve(specifier, context);
     },

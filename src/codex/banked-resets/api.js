@@ -1,3 +1,4 @@
+import { _, N_ } from "../../i18n.js";
 import GLib from "gi://GLib";
 import { fetchJson } from "../../io/http.js";
 import { createCodexAuthHeaders, getCodexCredentials } from "../auth/auth.js";
@@ -10,14 +11,15 @@ const CODEX_REDEEM_BANKED_RESET_URL = `${CODEX_BANKED_RESETS_URL}/consume`;
 
 const CODEX_BANKED_RESETS_API_CONFIG = {
     messages: {
-        malformedResponse: "Codex returned a malformed banked reset response.",
-        unexpectedResponseFormat: "Codex returned an unexpected banked reset response format.",
-        networkUnavailable:
+        malformedResponse: N_("Codex returned a malformed banked reset response."),
+        unexpectedResponseFormat: N_("Codex returned an unexpected banked reset response format."),
+        networkUnavailable: N_(
             "Codex banked resets could not be reached. Check your network and try again.",
-        responseTooLarge: "Codex returned a banked reset response that is too large.",
-        unauthorized: "Codex authentication expired. Please run `codex login` again.",
-        refreshFailed: "Codex banked reset request failed. Try again later.",
-        emptyResponse: "Codex returned an empty banked reset response.",
+        ),
+        responseTooLarge: N_("Codex returned a banked reset response that is too large."),
+        unauthorized: N_("Codex authentication expired. Please run `codex login` again."),
+        refreshFailed: N_("Codex banked reset request failed. Try again later."),
+        emptyResponse: N_("Codex returned an empty banked reset response."),
     },
 };
 
@@ -42,7 +44,7 @@ export async function redeemCodexBankedReset(creditId, options = {}) {
     if (!options.credentials) {
         throw new CodexError(
             "credentials-changed",
-            "Check banked Codex resets again before redeeming.",
+            _("Check banked Codex resets again before redeeming."),
         );
     }
     const credentials = await getCodexCredentials(
@@ -61,7 +63,7 @@ export async function redeemCodexBankedReset(creditId, options = {}) {
     if (options.onDispatch?.() === false) {
         throw new CodexError(
             "credentials-changed",
-            "The Codex account changed. Try again with the current account.",
+            _("The Codex account changed. Try again with the current account."),
         );
     }
     const response = await fetchJson(

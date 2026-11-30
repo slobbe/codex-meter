@@ -1,3 +1,4 @@
+import { _, format } from "../i18n.js";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import {
@@ -11,7 +12,11 @@ import {
     SETTINGS_USAGE_NOTIFICATIONS,
     SETTINGS_USAGE_NOTIFICATION_THRESHOLD,
 } from "../preferences/settings.js";
-import { getBankedResetSkipMinutes, getImminentResetSeconds } from "../codex/usage/model.js";
+import {
+    getBankedResetSkipMinutes,
+    getUsageQuotaLabel,
+    getImminentResetSeconds,
+} from "../codex/usage/model.js";
 import { getCodexCredentials, hasSameCodexAccount } from "../codex/auth/auth.js";
 import { UsageService } from "../codex/usage/service.js";
 import { isCodexError } from "../codex/error.js";
@@ -417,7 +422,7 @@ export class CodexMonitor {
             if (!response) {
                 this._notify(
                     this._bankedResetError ??
-                        "Unable to load banked Codex reset details. Try again later.",
+                        _("Unable to load banked Codex reset details. Try again later."),
                 );
                 return null;
             }
@@ -427,7 +432,9 @@ export class CodexMonitor {
                 this._bankedResetSnapshot !== response ||
                 (selectionCredentials && !hasSameCodexAccount(selectionCredentials, credentials))
             ) {
-                this._notify("The Codex account changed. Choose a reset from the current account.");
+                this._notify(
+                    _("The Codex account changed. Choose a reset from the current account."),
+                );
                 return null;
             }
             const credit = response.credits.find((credit) => credit.id === creditId);
@@ -438,7 +445,9 @@ export class CodexMonitor {
                 (Number.isFinite(expiresAt) && expiresAt <= Date.now())
             ) {
                 this._notify(
-                    "The selected banked Codex reset is no longer available. Choose another reset.",
+                    _(
+                        "The selected banked Codex reset is no longer available. Choose another reset.",
+                    ),
                 );
                 return null;
             }
@@ -466,7 +475,7 @@ export class CodexMonitor {
         if (preparation?.creditId !== creditId || !preparation?.credentials) return;
         if (preparation.accountChanged) {
             this.cancelBankedResetPreparation();
-            this._notify("The Codex account changed. Choose a reset from the current account.");
+            this._notify(_("The Codex account changed. Choose a reset from the current account."));
             return;
         }
         await this._redeemBankedReset(creditId, preparation.credentials);
@@ -556,7 +565,7 @@ export class CodexMonitor {
             for (const state of this._usageNotificationStates.values()) {
                 state.observedExhausted = false;
             }
-            this._notify(automatic?.message ?? "Banked Codex reset redeemed.");
+            this._notify(automatic?.message ?? _("Banked Codex reset redeemed."));
             // Older requests must finish before the post-redemption refreshes start.
             await Promise.all([this._refreshPromise, this._bankedResetRefresh?.promise]);
             if (
@@ -909,7 +918,7 @@ export class CodexMonitor {
                         this._notify,
                         state,
                         "exhausted",
-                        `${quota.label} usage window exhausted.`,
+                        format(_("%s usage window exhausted."), getUsageQuotaLabel(quota)),
                         markAccountExplained,
                     );
                 }
@@ -922,7 +931,11 @@ export class CodexMonitor {
                     this._notify,
                     state,
                     "warned",
-                    `${quota.label} usage window is running low: ${Number(remaining.toFixed(1))}% left.`,
+                    format(
+                        _("%s usage window is running low: %s left."),
+                        getUsageQuotaLabel(quota),
+                        `${Number(remaining.toFixed(1)).toLocaleString()}%`,
+                    ),
                 );
             }
         }
@@ -931,7 +944,7 @@ export class CodexMonitor {
                 this._notify,
                 accountState,
                 "exhausted",
-                "Codex account usage limit reached.",
+                _("Codex account usage limit reached."),
             );
         }
         if (trackResets) {
@@ -960,7 +973,7 @@ export class CodexMonitor {
                 quota.usedPercent < 100
             ) {
                 state.resetAlerts.push({
-                    message: `${quota.label} usage window reset.`,
+                    message: format(_("%s usage window reset."), getUsageQuotaLabel(quota)),
                     shown: false,
                 });
             }
@@ -1104,8 +1117,8 @@ export class CodexMonitor {
                 : null);
         if (!credit) return;
         const message = expiring
-            ? "Expiring banked Codex reset redeemed automatically."
-            : "Banked Codex reset redeemed automatically near a usage limit.";
+            ? _("Expiring banked Codex reset redeemed automatically.")
+            : _("Banked Codex reset redeemed automatically near a usage limit.");
         return this._redeemBankedReset(credit.id, credentials, {
             cancellable,
             message,
@@ -1146,12 +1159,12 @@ function emptyBankedResetRecheck() {
 
 function formatBankedResetPreparationFailure(error) {
     if (isCodexError(error)) return error.message;
-    return "Unable to load banked Codex reset details. Try again later.";
+    return _("Unable to load banked Codex reset details. Try again later.");
 }
 
 function formatBankedResetFailure(error) {
     if (isCodexError(error)) return error.message;
     const message =
-        error instanceof Error && error.message ? error.message : "Unknown banked reset failure";
-    return `Banked Codex reset redemption failed: ${message}`;
+        error instanceof Error && error.message ? error.message : _("Unknown banked reset failure");
+    return format(_("Banked Codex reset redemption failed: %s"), message);
 }

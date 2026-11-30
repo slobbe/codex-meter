@@ -1,4 +1,5 @@
-import { getUsageWindowMetadata, sortUsageQuotas } from "../codex/usage/model.js";
+import { _, format, N_ } from "../i18n.js";
+import { getUsageQuotaLabel, sortUsageQuotas } from "../codex/usage/model.js";
 import { createActivityGridViewModel } from "./activity-grid-model.js";
 
 export function createPanelBarViewModel(settings, snapshot, errorMessage, prediction = null) {
@@ -9,7 +10,7 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
             showBars: false,
             showLabel: loading,
             label: loading ? "--" : "",
-            accessibleDescription: loading ? "Loading usage" : "Usage unavailable",
+            accessibleDescription: loading ? _("Loading usage") : _("Usage unavailable"),
         };
     }
     const quotas = sortUsageQuotas(snapshot.quotas);
@@ -35,12 +36,15 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
             ? quotas
                   .map((quota) => {
                       const value = Number.isFinite(quota.usedPercent)
-                          ? `${formatPercentForDisplay(quota.usedPercent, percentDisplayMode)} ${percentDisplayMode}`
-                          : "unavailable";
-                      return `${quota.label ?? "Usage"}: ${value}`;
+                          ? formatUsageValue(
+                                formatPercentForDisplay(quota.usedPercent, percentDisplayMode),
+                                percentDisplayMode,
+                            )
+                          : _("unavailable");
+                      return format(_("%s: %s"), getUsageQuotaLabel(quota), value);
                   })
                   .join(". ")
-            : "Usage unavailable",
+            : _("Usage unavailable"),
     };
 }
 
@@ -54,8 +58,8 @@ export function createMenuViewModel(
 ) {
     const percentDisplayMode = settings.percentDisplayMode;
     const refreshLabel = Number.isFinite(snapshot?.fetchedAt)
-        ? `Last refreshed at ${formatUnixTimestamp(snapshot.fetchedAt, false)}`
-        : "Not refreshed yet";
+        ? format(_("Last refreshed at %s"), formatUnixTimestamp(snapshot.fetchedAt, false))
+        : _("Not refreshed yet");
     if (errorMessage) {
         return {
             errorMessage,
@@ -83,8 +87,10 @@ export function createMenuViewModel(
     const quotas = sortUsageQuotas(snapshot.quotas);
     return {
         errorMessage: null,
-        statusTitle: cachedFailureMessage ? "Showing cached data" : null,
-        statusMessage: cachedFailureMessage ? `Refresh failed: ${cachedFailureMessage}` : null,
+        statusTitle: cachedFailureMessage ? _("Showing cached data") : null,
+        statusMessage: cachedFailureMessage
+            ? format(_("Refresh failed: %s"), cachedFailureMessage)
+            : null,
         loading: false,
         usageItems: quotas.map((quota) => ({
             id: quota.id,
@@ -100,10 +106,7 @@ function createQuotaRowViewModel(quota, prediction, percentDisplayMode) {
     const quotaPrediction = prediction?.quotas?.[quota.id];
     return createUsageItemViewModel({
         visible: Boolean(quota),
-        title:
-            quota?.limitWindowSeconds != null
-                ? getUsageWindowMetadata(quota.limitWindowSeconds).label
-                : (quota?.label ?? "Usage"),
+        title: getUsageQuotaLabel(quota, true),
         value: formatPercentForDisplay(quota?.usedPercent, percentDisplayMode),
         prediction: formatLimitPrediction(quotaPrediction, quota),
         reset: formatReset(quota),
@@ -120,7 +123,7 @@ export function createUsageItemViewModel({
     title,
     value,
     prediction = "",
-    reset = "resets in --",
+    reset = _("resets in --"),
     percentValue = null,
     baselinePercentValue = null,
     percentDisplayMode = "used",
@@ -199,15 +202,15 @@ export function convertPercentForDisplay(value, displayMode) {
 }
 
 export function formatReset(quota) {
-    if (!quota) return "resets in --";
+    if (!quota) return _("resets in --");
     if (quota.resetDescription) return quota.resetDescription;
     const useDate = quota.limitWindowSeconds >= 86_400;
     const relative = formatDuration(quota.resetAfterSeconds);
     const absolute = formatUnixTimestamp(quota.resetAt, useDate);
-    if (relative === "--" && absolute === "--") return "resets in --";
-    if (relative === "--") return `resets in --\n(${absolute})`;
-    if (absolute === "--") return `resets in ${relative}`;
-    return `resets in ${relative}\n(${absolute})`;
+    if (relative === "--" && absolute === "--") return _("resets in --");
+    if (relative === "--") return format(_("resets in --\n(%s)"), absolute);
+    if (absolute === "--") return format(_("resets in %s"), relative);
+    return format(_("resets in %s\n(%s)"), relative, absolute);
 }
 
 export function formatDuration(totalSeconds) {
@@ -218,9 +221,10 @@ export function formatDuration(totalSeconds) {
     const hours = Math.floor(remaining / 3600);
     remaining %= 3600;
     const minutes = Math.floor(remaining / 60);
-    if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-    if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
-    return `${minutes}m`;
+    if (days > 0) return hours > 0 ? format(_("%dd %dh"), days, hours) : format(_("%dd"), days);
+    if (hours > 0)
+        return minutes > 0 ? format(_("%dh %dm"), hours, minutes) : format(_("%dh"), hours);
+    return format(_("%dm"), minutes);
 }
 
 /**
@@ -267,8 +271,8 @@ export function secondsUntil(unixTimestamp) {
 }
 
 export function formatLimitPrediction(prediction, quota) {
-    if (prediction?.trend === "limit reached") return "Quota exhausted";
-    if (prediction?.trend === "safe") return "Pace: safe";
+    if (prediction?.trend === "limit reached") return _("Quota exhausted");
+    if (prediction?.trend === "safe") return _("Pace: safe");
     if (prediction?.trend !== "unsafe" || !Number.isFinite(prediction.estimatedLimitAt)) {
         return "";
     }
@@ -277,9 +281,12 @@ export function formatLimitPrediction(prediction, quota) {
             0,
             Math.round(quota?.resetAt - prediction.estimatedLimitAt),
         );
-        return `Pace: runs out ~${formatDuration(secondsBeforeReset)} early`;
+        return format(_("Pace: runs out ~%s early"), formatDuration(secondsBeforeReset));
     }
-    return `Pace: runs out in ~${formatDuration(secondsUntil(prediction.estimatedLimitAt))}`;
+    return format(
+        _("Pace: runs out in ~%s"),
+        formatDuration(secondsUntil(prediction.estimatedLimitAt)),
+    );
 }
 
 export function getPredictionStyleClass(prediction) {
@@ -308,4 +315,19 @@ export function formatPlan(value) {
 export function normalizePercent(value) {
     if (!Number.isFinite(value)) return 0;
     return Math.max(0, Math.min(100, value));
+}
+
+export function formatUsageValue(value, mode) {
+    return format(mode === "left" ? _("%s left") : _("%s used"), value);
+}
+
+// Codex may add more reset types. Display unknown values as supplied by the service.
+const RESET_TYPES = {
+    banked: N_("banked"),
+    weekly: N_("weekly"),
+    usage_limit: N_("usage limit"),
+};
+
+export function formatResetType(type) {
+    return Object.hasOwn(RESET_TYPES, type) ? _(RESET_TYPES[type]) : type.replaceAll("_", " ");
 }

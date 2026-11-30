@@ -138,8 +138,12 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         StringList: { new: values => values },
         Orientation: { VERTICAL: 0 }, Justification: { CENTER: 0 },
         SettingsBindFlags: { DEFAULT: 0, GET: 1 },
+        markup_escape_text: (text) => text,
     };
-    export class ExtensionPreferences {}
+    export class ExtensionPreferences {
+        gettext(message) { return message; }
+        ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
+    }
 `)}`;
 const { default: toolkit, dialogs, aboutWindows, fileMonitors } = await import(stubUrl);
 const hooks = registerHooks({

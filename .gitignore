@@ -1,6 +1,8 @@
 *.compiled
 *.po
 *.pot
+!po/*.po
+!po/*.pot
 *.zip
 
 node_modules

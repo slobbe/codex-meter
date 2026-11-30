@@ -1,0 +1,948 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 16:48+0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/background/monitor.js:425 src/background/monitor.js:1162
+msgid "Unable to load banked Codex reset details. Try again later."
+msgstr ""
+
+#: src/background/monitor.js:436 src/background/monitor.js:478
+msgid "The Codex account changed. Choose a reset from the current account."
+msgstr ""
+
+#: src/background/monitor.js:449
+msgid ""
+"The selected banked Codex reset is no longer available. Choose another reset."
+msgstr ""
+
+#: src/background/monitor.js:568
+msgid "Banked Codex reset redeemed."
+msgstr ""
+
+#: src/background/monitor.js:921
+#, javascript-format
+msgid "%s usage window exhausted."
+msgstr ""
+
+#: src/background/monitor.js:935
+#, javascript-format
+msgid "%s usage window is running low: %s left."
+msgstr ""
+
+#: src/background/monitor.js:947
+msgid "Codex account usage limit reached."
+msgstr ""
+
+#: src/background/monitor.js:976
+#, javascript-format
+msgid "%s usage window reset."
+msgstr ""
+
+#: src/background/monitor.js:1120
+msgid "Expiring banked Codex reset redeemed automatically."
+msgstr ""
+
+#: src/background/monitor.js:1121
+msgid "Banked Codex reset redeemed automatically near a usage limit."
+msgstr ""
+
+#: src/background/monitor.js:1168
+msgid "Unknown banked reset failure"
+msgstr ""
+
+#: src/background/monitor.js:1169
+#, javascript-format
+msgid "Banked Codex reset redemption failed: %s"
+msgstr ""
+
+#: src/background/refresh-error-message.js:8 src/codex/usage/api.js:17
+msgid "Codex usage refresh failed. Try again later."
+msgstr ""
+
+#: src/codex/auth/auth.js:31
+msgid ""
+"Codex access token is missing or invalid. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+
+#: src/codex/auth/auth.js:46
+msgid "The Codex token does not match the selected account. Sign in again."
+msgstr ""
+
+#: src/codex/auth/auth.js:67 src/codex/banked-resets/api.js:66
+msgid "The Codex account changed. Try again with the current account."
+msgstr ""
+
+#: src/codex/auth/auth.js:107
+msgid ""
+"Codex auth file must contain a JSON object. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+
+#: src/codex/auth/auth.js:119
+msgid ""
+"Codex auth file contains invalid JSON. Select a valid Codex credentials file "
+"in Preferences or sign in again."
+msgstr ""
+
+#: src/codex/auth/auth.js:132
+msgid ""
+"Codex auth file is missing. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+
+#: src/codex/auth/auth.js:140
+msgid ""
+"Codex auth file could not be read. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:14
+msgid "Codex returned a malformed banked reset response."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:15
+msgid "Codex returned an unexpected banked reset response format."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:17
+msgid ""
+"Codex banked resets could not be reached. Check your network and try again."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:19
+msgid "Codex returned a banked reset response that is too large."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:20 src/codex/usage/api.js:16
+msgid "Codex authentication expired. Please run `codex login` again."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:21
+msgid "Codex banked reset request failed. Try again later."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:22
+msgid "Codex returned an empty banked reset response."
+msgstr ""
+
+#: src/codex/banked-resets/api.js:47
+msgid "Check banked Codex resets again before redeeming."
+msgstr ""
+
+#: src/codex/banked-resets/response.js:99
+msgid ""
+"Reset not redeemed. Codex reported nothing to reset. Keep this reset for "
+"later."
+msgstr ""
+
+#: src/codex/banked-resets/response.js:104
+msgid ""
+"Reset not redeemed. The selected reset is unavailable. Choose another reset."
+msgstr ""
+
+#: src/codex/banked-resets/response.js:109
+msgid ""
+"Reset not redeemed. The selected reset was already redeemed. Choose another "
+"reset."
+msgstr ""
+
+#: src/codex/banked-resets/response.js:173
+msgid "Codex returned banked reset data this extension does not understand."
+msgstr ""
+
+#: src/codex/usage/api.js:10
+msgid "Codex returned a malformed response."
+msgstr ""
+
+#: src/codex/usage/api.js:11
+msgid "Codex returned an unexpected response format."
+msgstr ""
+
+#: src/codex/usage/api.js:13
+msgid "Codex usage could not be reached. Check your network and try again."
+msgstr ""
+
+#: src/codex/usage/api.js:15
+msgid "Codex returned a response that is too large."
+msgstr ""
+
+#: src/codex/usage/api.js:18
+msgid "Codex returned an empty response."
+msgstr ""
+
+#: src/codex/usage/model.js:22 src/codex/usage/model.js:65 src/panel/menu.js:69
+msgid "Usage"
+msgstr ""
+
+#: src/codex/usage/model.js:29
+msgid "Weekly"
+msgstr ""
+
+#: src/codex/usage/model.js:31
+#, javascript-format
+msgid "%d week"
+msgid_plural "%d weeks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/codex/usage/model.js:40
+msgid "Hourly"
+msgstr ""
+
+#: src/codex/usage/model.js:42
+#, javascript-format
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/codex/usage/model.js:48
+#, javascript-format
+msgid "%d second"
+msgid_plural "%d seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/codex/usage/response.js:173
+msgid "Codex returned data this extension does not understand."
+msgstr ""
+
+#: src/panel/activity-grid-model.js:8
+msgid "Future"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:9
+msgid "No data"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:10
+msgid "No activity"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:11
+msgid "Low activity"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:12
+msgid "Medium activity"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:13
+msgid "High activity"
+msgstr ""
+
+#: src/panel/activity-grid-model.js:35
+#, javascript-format
+msgid "Activity over %d day"
+msgid_plural "Activity over %d days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/panel/activity-grid-model.js:120
+#, javascript-format
+msgid "6-hour blocks: %d active, %d with no activity, %d with no data."
+msgstr ""
+
+#: src/panel/activity-grid.js:12
+msgid "midnight to 6 am"
+msgstr ""
+
+#: src/panel/activity-grid.js:13
+msgid "6 am to noon"
+msgstr ""
+
+#: src/panel/activity-grid.js:14
+msgid "noon to 6 pm"
+msgstr ""
+
+#: src/panel/activity-grid.js:15
+msgid "6 pm to midnight"
+msgstr ""
+
+#: src/panel/activity-grid.js:24
+msgid "Use arrow keys to inspect activity."
+msgstr ""
+
+#: src/panel/activity-grid.js:133
+#, javascript-format
+msgid "%s, %s: %s"
+msgstr ""
+
+#: src/panel/indicator.js:266
+msgid "Unable to load usage"
+msgstr ""
+
+#: src/panel/menu.js:15 src/panel/menu.js:128
+msgid "Banked Resets"
+msgstr ""
+
+#: src/panel/menu.js:27
+msgid "Loading usage…"
+msgstr ""
+
+#: src/panel/menu.js:118
+msgid "Refreshing…"
+msgstr ""
+
+#: src/panel/menu.js:119 src/panel/menu.js:195 src/panel/view-model.js:62
+msgid "Not refreshed yet"
+msgstr ""
+
+#: src/panel/menu.js:129
+#, javascript-format
+msgid "Banked Resets (%d)"
+msgstr ""
+
+#: src/panel/menu.js:136
+msgid "Loading banked resets…"
+msgstr ""
+
+#: src/panel/menu.js:138
+#, javascript-format
+msgid "Banked resets unavailable: %s"
+msgstr ""
+
+#: src/panel/menu.js:139
+msgid "Banked resets unavailable"
+msgstr ""
+
+#: src/panel/menu.js:141
+msgid "Redeeming reset…"
+msgstr ""
+
+#: src/panel/menu.js:143
+msgid "No banked resets available"
+msgstr ""
+
+#: src/panel/menu.js:200
+msgid "Refresh"
+msgstr ""
+
+#: src/panel/menu.js:204
+msgid "Preferences"
+msgstr ""
+
+#: src/panel/menu.js:286 src/panel/view-model.js:126
+#: src/panel/view-model.js:205 src/panel/view-model.js:210
+msgid "resets in --"
+msgstr ""
+
+#: src/panel/menu.js:373
+#, javascript-format
+msgid "Hide %s details"
+msgstr ""
+
+#: src/panel/menu.js:373
+#, javascript-format
+msgid "Show %s details"
+msgstr ""
+
+#: src/panel/menu.js:398
+msgid "Codex Usage"
+msgstr ""
+
+#: src/panel/menu.js:420 src/panel/reset-confirmation.js:22
+msgid "Usage limit reset"
+msgstr ""
+
+#: src/panel/menu.js:431
+msgid "Checking…"
+msgstr ""
+
+#: src/panel/menu.js:433
+#, javascript-format
+msgid "Expires in %s"
+msgstr ""
+
+#: src/panel/menu.js:434
+msgid "Expiry unknown"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:35
+msgid "Granted"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:36
+msgid "Expires"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:46
+msgid "less than 1 minute"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:49
+#, javascript-format
+msgid "%s window: resets in %s."
+msgstr ""
+
+#: src/panel/reset-confirmation.js:58
+#, javascript-format
+msgid "This will consume this %s reset. This action cannot be undone"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:70 src/preferences/page.js:159
+msgid "Cancel"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:75
+msgid "Redeem"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:75
+msgid "Redeem anyway"
+msgstr ""
+
+#: src/panel/reset-confirmation.js:89 src/panel/view-model.js:44
+#, javascript-format
+msgid "%s: %s"
+msgstr ""
+
+#. Translators: BCP 47 locale for the date and time in the confirmation dialog.
+#: src/panel/reset-confirmation.js:109
+msgid "en-GB"
+msgstr ""
+
+#: src/panel/view-model.js:13
+msgid "Loading usage"
+msgstr ""
+
+#: src/panel/view-model.js:13 src/panel/view-model.js:47
+msgid "Usage unavailable"
+msgstr ""
+
+#: src/panel/view-model.js:43
+msgid "unavailable"
+msgstr ""
+
+#: src/panel/view-model.js:61
+#, javascript-format
+msgid "Last refreshed at %s"
+msgstr ""
+
+#: src/panel/view-model.js:90
+msgid "Showing cached data"
+msgstr ""
+
+#: src/panel/view-model.js:92
+#, javascript-format
+msgid "Refresh failed: %s"
+msgstr ""
+
+#: src/panel/view-model.js:211
+#, javascript-format
+msgid ""
+"resets in --\n"
+"(%s)"
+msgstr ""
+
+#: src/panel/view-model.js:212
+#, javascript-format
+msgid "resets in %s"
+msgstr ""
+
+#: src/panel/view-model.js:213
+#, javascript-format
+msgid ""
+"resets in %s\n"
+"(%s)"
+msgstr ""
+
+#: src/panel/view-model.js:224
+#, javascript-format
+msgid "%dd"
+msgstr ""
+
+#: src/panel/view-model.js:224
+#, javascript-format
+msgid "%dd %dh"
+msgstr ""
+
+#: src/panel/view-model.js:226
+#, javascript-format
+msgid "%dh"
+msgstr ""
+
+#: src/panel/view-model.js:226
+#, javascript-format
+msgid "%dh %dm"
+msgstr ""
+
+#: src/panel/view-model.js:227
+#, javascript-format
+msgid "%dm"
+msgstr ""
+
+#: src/panel/view-model.js:274
+msgid "Quota exhausted"
+msgstr ""
+
+#: src/panel/view-model.js:275
+msgid "Pace: safe"
+msgstr ""
+
+#: src/panel/view-model.js:284
+#, javascript-format
+msgid "Pace: runs out ~%s early"
+msgstr ""
+
+#: src/panel/view-model.js:287
+#, javascript-format
+msgid "Pace: runs out in ~%s"
+msgstr ""
+
+#: src/panel/view-model.js:321
+#, javascript-format
+msgid "%s left"
+msgstr ""
+
+#: src/panel/view-model.js:321
+#, javascript-format
+msgid "%s used"
+msgstr ""
+
+#: src/panel/view-model.js:326
+msgid "banked"
+msgstr ""
+
+#: src/panel/view-model.js:327
+msgid "weekly"
+msgstr ""
+
+#: src/panel/view-model.js:328
+msgid "usage limit"
+msgstr ""
+
+#: src/preferences/page.js:60
+msgid "Credentials"
+msgstr ""
+
+#: src/preferences/page.js:62 ⁨standard input⁩:2
+msgid "Credentials file"
+msgstr ""
+
+#: src/preferences/page.js:66
+msgid "Browse…"
+msgstr ""
+
+#: src/preferences/page.js:69
+msgid "Reset to default credentials file."
+msgstr ""
+
+#: src/preferences/page.js:93
+msgid "Could not save the credentials file setting."
+msgstr ""
+
+#: src/preferences/page.js:110
+msgid "Could not verify this file. Select a readable Codex credentials file."
+msgstr ""
+
+#: src/preferences/page.js:154
+msgid "Select credentials file"
+msgstr ""
+
+#: src/preferences/page.js:158
+msgid "Select"
+msgstr ""
+
+#: src/preferences/page.js:161
+msgid "JSON files (*.json)"
+msgstr ""
+
+#: src/preferences/page.js:177
+msgid "Select a local credentials file."
+msgstr ""
+
+#: src/preferences/page.js:208
+msgid "Banked resets"
+msgstr ""
+
+#: src/preferences/page.js:213 ⁨standard input⁩:9
+msgid "Auto-redeem expiring resets"
+msgstr ""
+
+#: src/preferences/page.js:214 ⁨standard input⁩:10
+msgid "Redeem a banked reset automatically within 1 hour of expiry."
+msgstr ""
+
+#: src/preferences/page.js:221
+msgid "Auto-redeem on low remaining usage"
+msgstr ""
+
+#: src/preferences/page.js:222
+msgid "Redeem below 2% remaining unless the window resets soon."
+msgstr ""
+
+#: src/preferences/page.js:337
+msgid "Wait for scheduled reset"
+msgstr ""
+
+#: src/preferences/page.js:378
+msgid "Keep banked reset if scheduled reset comes soon."
+msgstr ""
+
+#: src/preferences/page.js:379
+msgid "Refresh usage to see your windows."
+msgstr ""
+
+#: src/preferences/page.js:387
+msgid "5 hour"
+msgstr ""
+
+#: src/preferences/page.js:390
+#, javascript-format
+msgid "%s window"
+msgstr ""
+
+#: src/preferences/page.js:396
+#, javascript-format
+msgid "Set to 0 to never skip. Set to %s to disable auto-redeem."
+msgstr ""
+
+#: src/preferences/page.js:399
+msgid "Set to 0 to never skip."
+msgstr ""
+
+#: src/preferences/page.js:401
+#, javascript-format
+msgid "%s (minutes)"
+msgstr ""
+
+#: src/preferences/page.js:443
+msgid "Notifications"
+msgstr ""
+
+#: src/preferences/page.js:448 ⁨standard input⁩:17
+msgid "Usage notifications"
+msgstr ""
+
+#: src/preferences/page.js:450
+msgid ""
+"Notify when a usage window runs low, is exhausted, or resets after "
+"exhaustion."
+msgstr ""
+
+#: src/preferences/page.js:456 ⁨standard input⁩:19
+msgid "Warning threshold (% left)"
+msgstr ""
+
+#: src/preferences/page.js:457
+msgid "Warn when remaining usage reaches this threshold."
+msgstr ""
+
+#: src/preferences/page.js:485
+msgid "Appearance"
+msgstr ""
+
+#: src/preferences/page.js:492
+msgid "Percentage meaning"
+msgstr ""
+
+#: src/preferences/page.js:493
+msgid "Show remaining or used capacity."
+msgstr ""
+
+#: src/preferences/page.js:495
+msgid "% left"
+msgstr ""
+
+#: src/preferences/page.js:496
+msgid "% used"
+msgstr ""
+
+#: src/preferences/page.js:505
+msgid "Indicator icon"
+msgstr ""
+
+#: src/preferences/page.js:506
+msgid "Icon shown in the top panel."
+msgstr ""
+
+#: src/preferences/page.js:510
+msgid "'CX' monogram"
+msgstr ""
+
+#: src/preferences/page.js:519
+msgid "Indicator progress style"
+msgstr ""
+
+#: src/preferences/page.js:520
+msgid "How usage appears in the top panel."
+msgstr ""
+
+#: src/preferences/page.js:522
+msgid "Bar"
+msgstr ""
+
+#: src/preferences/page.js:523
+msgid "Circle"
+msgstr ""
+
+#: src/preferences/page.js:524
+msgid "Number"
+msgstr ""
+
+#: src/preferences/page.js:534
+msgid "Background refresh"
+msgstr ""
+
+#: src/preferences/page.js:589
+msgid "Interval (minutes)"
+msgstr ""
+
+#: src/preferences/page.js:590 ⁨standard input⁩:8
+msgid "Set to 0 to refresh manually."
+msgstr ""
+
+#: src/preferences/page.js:630
+msgid "About"
+msgstr ""
+
+#: ⁨standard input⁩:1
+msgid ""
+"Track your Codex usage limits from the panel. See remaining quota, resets "
+"times, usage trends, and estimates of whether your quota will last until it "
+"resets.\n"
+"\n"
+"Redeem banked resets directly, or enable automatic redemption before expiry "
+"or when remaining quota runs low.\n"
+"\n"
+"Uses your existing Codex CLI or ChatGPT desktop credentials.\n"
+"\n"
+"*Not affiliated with or endorsed by OpenAI.*"
+msgstr ""
+
+#: ⁨standard input⁩:3
+msgid ""
+"Local Codex credentials file. A leading ~/ is resolved to the user's home "
+"directory."
+msgstr ""
+
+#: ⁨standard input⁩:4
+msgid "Show percentages as"
+msgstr ""
+
+#: ⁨standard input⁩:5
+msgid "Icon"
+msgstr ""
+
+#: ⁨standard input⁩:6
+msgid "Display mode"
+msgstr ""
+
+#: ⁨standard input⁩:7
+msgid "Background refresh interval (minutes)"
+msgstr ""
+
+#: ⁨standard input⁩:11
+msgid "Auto-redeem when remaining usage is low"
+msgstr ""
+
+#: ⁨standard input⁩:12
+msgid ""
+"Redeem the banked reset nearest to expiry when an eligible window has less "
+"than 2% quota remaining. Skip windows that reset soon. Check only after a "
+"successful usage refresh."
+msgstr ""
+
+#: ⁨standard input⁩:13
+msgid "Low-quota redemption policy migration completed"
+msgstr ""
+
+#: ⁨standard input⁩:14
+msgid ""
+"Records the one-time reset of the low-quota redemption opt-in when its "
+"threshold and window rules changed."
+msgstr ""
+
+#: ⁨standard input⁩:15
+msgid "Skip periods for banked resets"
+msgstr ""
+
+#: ⁨standard input⁩:16
+msgid ""
+"Minutes before a scheduled reset to skip low-quota auto-redemption, by usage "
+"window ID. Set a window to 0 to turn off its skip period. Set the full "
+"window length to disable low-quota auto-redemption for that window."
+msgstr ""
+
+#: ⁨standard input⁩:18
+msgid ""
+"Notify after successful usage refreshes when a window runs low, is "
+"exhausted, or resets after exhaustion. Send each alert once per window per "
+"quota cycle. Exclude banked resets. Clear notification state when "
+"notifications or the extension are disabled."
+msgstr ""
+
+#: ⁨standard input⁩:20
+msgid ""
+"Percentage remaining at or below which to warn when usage notifications are "
+"enabled."
+msgstr ""
+
+#: ⁨standard input⁩:21 ⁨standard input⁩:23
+msgid "Added"
+msgstr ""
+
+#: ⁨standard input⁩:22
+msgid "Added Russian localization."
+msgstr ""
+
+#: ⁨standard input⁩:24
+msgid ""
+"Added a setting to select a local credentials file. The default is `~/.codex/"
+"auth.json`."
+msgstr ""
+
+#: ⁨standard input⁩:25
+msgid ""
+"Added optional alerts when quota runs low, runs out, or resets on schedule "
+"after exhaustion. The low-quota threshold is configurable."
+msgstr ""
+
+#: ⁨standard input⁩:26
+msgid ""
+"Added an About window in preferences with the version, release notes, "
+"credits, license, and project links."
+msgstr ""
+
+#: ⁨standard input⁩:27
+msgid "Changed"
+msgstr ""
+
+#: ⁨standard input⁩:28
+msgid "The Refresh button updates both usage and banked resets."
+msgstr ""
+
+#: ⁨standard input⁩:29
+msgid ""
+"Replaced the configurable auto-redemption threshold with a fixed trigger "
+"below 2% remaining quota. Low-quota auto-redemption must be enabled again "
+"after upgrading."
+msgstr ""
+
+#: ⁨standard input⁩:30
+msgid ""
+"Replaced the auto-redemption window selector with a skip period before the "
+"scheduled reset for each window."
+msgstr ""
+
+#: ⁨standard input⁩:31
+msgid ""
+"The manual redemption dialog shows how soon a window will reset if it is "
+"within its skip period. Cancel has initial keyboard focus."
+msgstr ""
+
+#: ⁨standard input⁩:32
+msgid ""
+"Replaced the weekly activity chart with a four-week grid with six-hour "
+"blocks in the GNOME accent color."
+msgstr ""
+
+#: ⁨standard input⁩:33
+msgid "Kept cached usage and history separate by account and credentials file."
+msgstr ""
+
+#: ⁨standard input⁩:34
+msgid "Increased local usage history retention from 21 to 30 days."
+msgstr ""
+
+#: ⁨standard input⁩:35
+msgid ""
+"Moved popup warnings and errors above the footer. Improved readability and "
+"made keyboard focus easier to see."
+msgstr ""
+
+#: ⁨standard input⁩:36
+msgid ""
+"Improved screen reader access to panel quota values and the reset "
+"confirmation."
+msgstr ""
+
+#: ⁨standard input⁩:37
+msgid "Fixed"
+msgstr ""
+
+#: ⁨standard input⁩:38
+msgid "Fixed preferences not opening on GNOME Shell 45 and 46."
+msgstr ""
+
+#: ⁨standard input⁩:39
+msgid "Fixed reset confirmation when GNOME animations are off."
+msgstr ""
+
+#: ⁨standard input⁩:40
+msgid ""
+"Prevented redemption if the active account changes after a banked reset is "
+"selected."
+msgstr ""
+
+#: ⁨standard input⁩:41
+msgid ""
+"Fixed low-quota auto-redemption missing a trigger during an expiry check or "
+"selecting the wrong reset when an expiry date is missing."
+msgstr ""
+
+#: ⁨standard input⁩:42
+msgid ""
+"Fixed the delay in checking banked resets after turning automatic redemption "
+"off and back on."
+msgstr ""
+
+#: ⁨standard input⁩:43
+msgid ""
+"Fixed expired resets and stale expiry times appearing when the menu opens."
+msgstr ""
+
+#: ⁨standard input⁩:44
+msgid ""
+"Fixed unavailable resets remaining in the menu after a redemption attempt."
+msgstr ""
+
+#: ⁨standard input⁩:45
+msgid "Fixed refreshes not timing out when a server sends data too slowly."
+msgstr ""
+
+#: ⁨standard input⁩:46
+msgid "Fixed the refresh interval control accepting values above 30 minutes."
+msgstr ""
+
+#: ⁨standard input⁩:47
+msgid "Disabled editing for preferences locked by system policy."
+msgstr ""
+
+#: ⁨standard input⁩:48
+msgid "Fixed usage predictions using history dated after the current snapshot."
+msgstr ""
+
+#: ⁨standard input⁩:49
+msgid "Fixed damaged history entries hiding valid usage history."
+msgstr ""
+
+#: ⁨standard input⁩:50
+msgid "Fixed partial writes truncating new usage history entries."
+msgstr ""
+
+#: ⁨standard input⁩:51
+msgid "Fixed pauses in GNOME Shell when processing large usage histories."
+msgstr ""
+
+#: ⁨standard input⁩:52
+msgid "Fixed the usage menu showing a full quota bar while loading."
+msgstr ""

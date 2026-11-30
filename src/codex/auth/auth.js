@@ -1,3 +1,4 @@
+import { _ } from "../../i18n.js";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import { isCancellationError, readJsonFile } from "../../io/files.js";
@@ -26,7 +27,9 @@ export async function getCodexCredentials(
     ) {
         throw new CodexError(
             "missing-auth",
-            "Codex access token is missing or invalid. Select a valid Codex credentials file in Preferences or sign in again.",
+            _(
+                "Codex access token is missing or invalid. Select a valid Codex credentials file in Preferences or sign in again.",
+            ),
             "Codex auth data does not contain a valid access token",
         );
     }
@@ -40,7 +43,7 @@ export async function getCodexCredentials(
     if (tokenAccount && configuredAccount && tokenAccount !== configuredAccount) {
         throw new CodexError(
             "missing-auth",
-            "The Codex token does not match the selected account. Sign in again.",
+            _("The Codex token does not match the selected account. Sign in again."),
         );
     }
 
@@ -61,7 +64,7 @@ export async function getCodexCredentials(
     if (expectedCredentials && !hasSameCodexAccount(credentials, expectedCredentials)) {
         throw new CodexError(
             "credentials-changed",
-            "The Codex account changed. Try again with the current account.",
+            _("The Codex account changed. Try again with the current account."),
         );
     }
     return credentials;
@@ -100,7 +103,9 @@ async function readCodexAuth(path, cancellable) {
         if (typeof auth !== "object" || auth === null || Array.isArray(auth)) {
             throw new CodexError(
                 "missing-auth",
-                "Codex auth file must contain a JSON object. Select a valid Codex credentials file in Preferences or sign in again.",
+                _(
+                    "Codex auth file must contain a JSON object. Select a valid Codex credentials file in Preferences or sign in again.",
+                ),
                 `Codex auth file at "${path}" does not contain a valid JSON object`,
             );
         }
@@ -110,7 +115,9 @@ async function readCodexAuth(path, cancellable) {
         if (error instanceof SyntaxError) {
             throw new CodexError(
                 "missing-auth",
-                "Codex auth file contains invalid JSON. Select a valid Codex credentials file in Preferences or sign in again.",
+                _(
+                    "Codex auth file contains invalid JSON. Select a valid Codex credentials file in Preferences or sign in again.",
+                ),
                 `Codex auth file at "${path}" contains invalid JSON`,
             );
         }
@@ -121,13 +128,17 @@ async function readCodexAuth(path, cancellable) {
         ) {
             throw new CodexError(
                 "missing-auth",
-                "Codex auth file is missing. Select a valid Codex credentials file in Preferences or sign in again.",
+                _(
+                    "Codex auth file is missing. Select a valid Codex credentials file in Preferences or sign in again.",
+                ),
                 `Codex auth file does not exist at "${path}"`,
             );
         }
         throw new CodexError(
             "missing-auth",
-            "Codex auth file could not be read. Select a valid Codex credentials file in Preferences or sign in again.",
+            _(
+                "Codex auth file could not be read. Select a valid Codex credentials file in Preferences or sign in again.",
+            ),
             `Failed to read Codex auth file at "${path}"`,
         );
     }

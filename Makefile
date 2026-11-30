@@ -1,15 +1,19 @@
 UUID=codex-meter@slobbe.github.io
 VERSION=$(shell node -p "require('./package.json').version")
+GETTEXT_DOMAIN=$(UUID)
+POT=po/$(GETTEXT_DOMAIN).pot
+PO_FILES=$(wildcard po/*.po)
 DEV=0
 ZIP=$(UUID)-$(if $(filter 1,$(DEV)),dev,v$(VERSION)).zip
 
 .DEFAULT_GOAL := help
-.PHONY: help check check-js check-gjs check-schemas prepare pack install reload clean
+.PHONY: help check check-js check-gjs check-schemas check-translations update-pot prepare pack install reload clean
 
 help:
 	@printf '%s\n' \
 		'Pipeline commands:' \
 		'  make check                   Run all checks and tests' \
+		'  make update-pot              Regenerate the Gettext template' \
 		'  make pack                    Build a release-format zip (does not publish)' \
 		'' \
 		'Local development commands:' \
@@ -18,10 +22,12 @@ help:
 		'  make clean                   Remove the current release zip and local development zip' \
 		'  make prepare VERSION=x.y.z   Update versions and date [Unreleased] notes (no commit or tag)' \
 		'' \
+		'Install GNU Gettext to build the extension and validate translations.' \
+		'Generate the ru_RU.UTF-8 locale to run the translation smoke test.' \
 		'Run npm ci first to install development dependencies.' \
 		'After installing or reloading, log out and back in if changes do not appear.'
 
-check: check-js check-gjs check-schemas
+check: check-js check-gjs check-schemas check-translations
 
 check-js:
 	npm run check
@@ -37,6 +43,33 @@ check-gjs:
 
 check-schemas:
 	glib-compile-schemas --strict --dry-run src/schemas
+
+check-translations:
+	@set -eu; \
+	stage=$$(mktemp -d); \
+	trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
+	$(call compile-translations,$$stage); \
+	for catalog in $(PO_FILES); do \
+		msgcmp "$$catalog" "$(POT)"; \
+	done; \
+	LC_ALL=C LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" en; \
+	LC_ALL=ru_RU.UTF-8 LANGUAGE= gjs -m test/translations.gjs.js "$$stage/locale" ru
+
+define compile-translations
+for catalog in $(PO_FILES); do \
+	lang=$${catalog##*/}; \
+	locale_dir="$(1)/locale/$${lang%.po}/LC_MESSAGES"; \
+	mkdir -p "$$locale_dir"; \
+	msgfmt --check -o "$$locale_dir/$(GETTEXT_DOMAIN).mo" "$$catalog"; \
+done
+endef
+
+update-pot:
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ --keyword=N_ --keyword=n_:1,2 \
+		--package-name="Codex Meter" --copyright-holder="Codex Meter contributors" \
+		--add-comments=Translators: --sort-by-file --output="$(POT)" $$(find src -name '*.js' | sort)
+	node po/extract-data.mjs | xgettext --join-existing --from-code=UTF-8 --language=JavaScript \
+		--keyword=_ --output="$(POT)" -
 
 prepare:
 	@if [ "$(origin VERSION)" != "command line" ]; then echo "Usage: make prepare VERSION=x.y.z"; exit 1; fi
@@ -60,6 +93,7 @@ pack:
 	trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
 	cp -R src/. "$$stage/"; \
 	cp LICENSE CHANGELOG.md "$$stage/"; \
+	$(call compile-translations,$$stage); \
 	build_version="$(VERSION)"; \
 	if [ "$(DEV)" = "1" ]; then \
 		build_version=$$(git --no-pager rev-parse --short HEAD); \

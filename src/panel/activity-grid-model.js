@@ -1,16 +1,16 @@
+import { _, format, n_, N_ } from "../i18n.js";
 export const ACTIVITY_GRID_DAYS = 28;
 
-const TITLE = `Activity over ${ACTIVITY_GRID_DAYS} days`;
 const WEEK_SECONDS = 7 * 24 * 60 * 60;
 const BLOCK_HOURS = [0, 6, 12, 18];
 
 export const ACTIVITY_CELL_LABELS = {
-    future: "Future",
-    unknown: "No data",
-    empty: "No activity",
-    low: "Low activity",
-    medium: "Medium activity",
-    high: "High activity",
+    future: N_("Future"),
+    unknown: N_("No data"),
+    empty: N_("No activity"),
+    low: N_("Low activity"),
+    medium: N_("Medium activity"),
+    high: N_("High activity"),
 };
 
 // Allow one missed refresh at the longest configured polling interval (30 minutes).
@@ -31,7 +31,11 @@ export function createActivityGridViewModel(
     history = [],
     nowSeconds = Date.now() / 1000,
 ) {
-    const hidden = { visible: false, title: TITLE, summary: "", days: [] };
+    const title = format(
+        n_("Activity over %d day", "Activity over %d days", ACTIVITY_GRID_DAYS),
+        ACTIVITY_GRID_DAYS,
+    );
+    const hidden = { visible: false, title, summary: "", days: [] };
     const now = new Date(nowSeconds * 1000);
     if (!Number.isFinite(now.getTime())) return hidden;
 
@@ -111,8 +115,13 @@ export function createActivityGridViewModel(
     }
     return {
         visible: true,
-        title: TITLE,
-        summary: `6-hour blocks: ${active} active, ${empty} with no activity, ${unknown} with no data.`,
+        title,
+        summary: format(
+            _("6-hour blocks: %d active, %d with no activity, %d with no data."),
+            active,
+            empty,
+            unknown,
+        ),
         days: gridDays,
     };
 }

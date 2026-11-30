@@ -2,9 +2,10 @@
  * Convert the latest entry in the project's changelog to libadwaita release notes.
  *
  * @param {string} changelog
+ * @param {(message: string) => string} [translate]
  * @returns {{version: string, markup: string} | null}
  */
-export function parseReleaseNotes(changelog) {
+export function parseReleaseNotes(changelog, translate = (message) => message) {
     const latest = changelog.split(/^## /m)[1];
     if (!latest) return null;
     const [heading, ...lines] = latest.trim().split("\n");
@@ -15,11 +16,11 @@ export function parseReleaseNotes(changelog) {
         .map((block) => {
             if (block.type === "list") {
                 const tag = block.ordered ? "ol" : "ul";
-                return `<${tag}>\n${block.lines.map((line) => `<li>${formatText(line, "code")}</li>`).join("\n")}\n</${tag}>`;
+                return `<${tag}>\n${block.lines.map((line) => `<li>${formatText(translate(line), "code")}</li>`).join("\n")}\n</${tag}>`;
             }
             if (block.type === "code")
                 return `<p><code>${escapeMarkup(block.lines.join("\n"))}</code></p>`;
-            const text = formatText(block.lines.join("\n"), "code");
+            const text = formatText(translate(block.lines.join("\n")), "code");
             return ["heading", "quote"].includes(block.type)
                 ? `<p><em>${text}</em></p>`
                 : `<p>${text}</p>`;
