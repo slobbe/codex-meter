@@ -352,6 +352,7 @@ test("preferences footer About link opens a modal About window with project deta
     assert.equal(about.version, metadata["version-name"]);
     assert.equal(about.developer_name, "Sebastian Lobbe");
     assert.deepEqual(about.developers, ["Sebastian Lobbe <s@lobbe.cc>"]);
+    assert.equal(about.translator_credits, "falbue https://github.com/falbue");
     assert.equal(
         about.comments,
         "Monitor &amp; manage Codex usage limits.\n\n• Keep &lt;credentials&gt; private.\n• Read <tt>auth.json</tt>.",

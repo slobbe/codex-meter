@@ -641,6 +641,7 @@ function createFooterGroup(metadata, window, getReleaseNotes) {
             version: metadata["version-name"],
             developer_name: "Sebastian Lobbe",
             developers: ["Sebastian Lobbe <s@lobbe.cc>"],
+            translator_credits: "falbue https://github.com/falbue",
             comments: formatDescription(_(metadata.description)),
             website: metadata.url,
             issue_url: `${metadata.url}/issues`,
