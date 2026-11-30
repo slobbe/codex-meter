@@ -13,6 +13,11 @@ export function useExtensionTranslations(extension) {
     ngettext = extension.ngettext.bind(extension);
 }
 
+export function resetExtensionTranslations() {
+    gettext = (message) => message;
+    ngettext = (singular, plural, count) => (count === 1 ? singular : plural);
+}
+
 /** @param {string} message */
 export function _(message) {
     return gettext(message);

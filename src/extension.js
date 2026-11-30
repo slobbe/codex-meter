@@ -13,7 +13,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useExtensionTranslations } from "./i18n.js";
+import { resetExtensionTranslations, useExtensionTranslations } from "./i18n.js";
 import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
@@ -106,6 +106,7 @@ export default class CodexMeterExtension extends Extension {
         this._bankedResetConsumes = null;
         this._usageNotificationStatesByPath = null;
         this._pendingUsageAlerts = null;
+        resetExtensionTranslations();
     }
 
     _stopRuntime(options) {

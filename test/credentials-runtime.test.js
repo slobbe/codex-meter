@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 import test from "node:test";
+import { _, n_ } from "../src/i18n.js";
 import {
     SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
     SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED,
@@ -212,6 +213,28 @@ function fixture(t, credentialsPath = "/accounts/first/auth.json") {
     });
     return { extension, settings, listeners, disconnected, reads, values, enable, disable };
 }
+
+test("disable clears translation callbacks and enable restores them", (t) => {
+    const { extension, enable, disable } = fixture(t);
+    extension.gettext = function (message) {
+        return `${this.uuid}: ${message}`;
+    };
+    extension.ngettext = function (singular, plural, count) {
+        return this.gettext(count === 1 ? singular : plural);
+    };
+
+    for (let cycle = 0; cycle < 2; cycle++) {
+        enable();
+        assert.equal(_("Usage"), "codex-meter@test: Usage");
+        assert.equal(n_("hour", "hours", 1), "codex-meter@test: hour");
+        assert.equal(n_("hour", "hours", 2), "codex-meter@test: hours");
+
+        disable();
+        assert.equal(_("Usage"), "Usage");
+        assert.equal(n_("hour", "hours", 1), "hour");
+        assert.equal(n_("hour", "hours", 2), "hours");
+    }
+});
 
 for (const legacy of [true, false]) {
     test(`credential switch and disable remove only Codex Meter alerts (Shell ${legacy ? "45" : "46+"})`, (t) => {
