@@ -1314,6 +1314,11 @@ test("preferences add the native page before the cache or changelog reads finish
     const readSnapshot = t.mock.method(cache, "read", () => snapshot.promise);
     t.mock.method(cache, "readChangelog", () => changelog.promise);
     const prefs = new CodexMeterPreferences();
+    t.mock.method(prefs, "gettext", (message) => {
+        if (message === "Added") return "Добавлено";
+        if (message === "Latest feature.") return "Последняя функция.";
+        return message;
+    });
     const settings = settingsFixture();
     prefs.getSettings = () => settings;
     prefs.metadata = metadata;

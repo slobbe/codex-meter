@@ -2,7 +2,7 @@ import Gio from "gi://Gio";
 import Gtk from "gi://Gtk";
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
-import { _, useExtensionTranslations } from "./i18n.js";
+import { useExtensionTranslations } from "./i18n.js";
 import { readFile } from "./io/files.js";
 import { parseReleaseNotes } from "./preferences/about-content.js";
 import { createPreferencesPage } from "./preferences/page.js";
@@ -64,7 +64,7 @@ export default class CodexMeterPreferences extends ExtensionPreferences {
         // Optional release notes must not delay the preferences window.
         void readFile(`${this.path}/CHANGELOG.md`, cancellable)
             .then((changelog) => {
-                if (!cancellable.is_cancelled()) releaseNotes = parseReleaseNotes(changelog, _);
+                if (!cancellable.is_cancelled()) releaseNotes = parseReleaseNotes(changelog);
             })
             .catch(() => {});
     }
