@@ -626,9 +626,7 @@ msgstr "Resets vor Ablauf automatisch einlösen"
 
 #: src/preferences/page.js:214 ⁨standard input⁩:10
 msgid "Redeem a banked reset automatically within 1 hour of expiry."
-msgstr ""
-"Einen zusätzlichen Reset in der letzten Stunde vor Ablauf automatisch "
-"einlösen."
+msgstr "In der letzten Stunde vor Ablauf automatisch einlösen."
 
 #: src/preferences/page.js:221
 msgid "Auto-redeem on low remaining usage"
@@ -636,9 +634,7 @@ msgstr "Bei knappem Kontingent automatisch einlösen"
 
 #: src/preferences/page.js:222
 msgid "Redeem below 2% remaining unless the window resets soon."
-msgstr ""
-"Bei weniger als 2 % Restkontingent einlösen, sofern der reguläre Reset "
-"nicht bald erfolgt."
+msgstr "Unter 2 % einlösen, außer kurz vor dem regulären Reset."
 
 #: src/preferences/page.js:337
 msgid "Wait for scheduled reset"
@@ -646,14 +642,11 @@ msgstr "Auf regulären Reset warten"
 
 #: src/preferences/page.js:378
 msgid "Keep banked reset if scheduled reset comes soon."
-msgstr ""
-"Zusätzlichen Reset behalten, wenn der reguläre Reset bald erfolgt."
+msgstr "Zusätzlichen Reset kurz vor dem regulären Reset behalten."
 
 #: src/preferences/page.js:379
 msgid "Refresh usage to see your windows."
-msgstr ""
-"Aktualisiere die Kontingentinformationen, um deine Nutzungszeiträume "
-"anzuzeigen."
+msgstr "Nutzung aktualisieren, um Zeiträume anzuzeigen."
 
 #: src/preferences/page.js:387
 msgid "5 hour"
@@ -667,15 +660,11 @@ msgstr "Nutzungszeitraum »%s«"
 #: src/preferences/page.js:396
 #, javascript-format
 msgid "Set to 0 to never skip. Set to %s to disable auto-redeem."
-msgstr ""
-"Wähle 0, um nicht auf den regulären Reset zu warten. Wähle "
-"%s, um das automatische Einlösen bei knappem Kontingent nur für diesen "
-"Nutzungszeitraum zu deaktivieren. Die Option zum Einlösen vor Ablauf bleibt "
-"davon unabhängig."
+msgstr "0: Nicht warten. %s: Kein Einlösen bei knappem Kontingent."
 
 #: src/preferences/page.js:399
 msgid "Set to 0 to never skip."
-msgstr "Wähle 0, um nicht auf den regulären Reset zu warten."
+msgstr "0: Nicht warten."
 
 #: src/preferences/page.js:401
 #, javascript-format
