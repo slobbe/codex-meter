@@ -53,7 +53,7 @@ msgstr "Nutzungsgrenze des Codex-Kontos erreicht."
 #: src/background/monitor.js:976
 #, javascript-format
 msgid "%s usage window reset."
-msgstr "Kontingent für den Nutzungszeitraum »%s« wieder aufgefüllt."
+msgstr "Reset für den Nutzungszeitraum »%s« erfolgt."
 
 #: src/background/monitor.js:1120
 msgid "Expiring banked Codex reset redeemed automatically."
@@ -178,8 +178,8 @@ msgid ""
 "Reset not redeemed. Codex reported nothing to reset. Keep this reset for "
 "later."
 msgstr ""
-"Reset nicht eingelöst. Laut Codex muss kein Kontingent aufgefüllt "
-"werden. Behalte diesen Reset für später."
+"Reset nicht eingelöst. Laut Codex ist kein Reset erforderlich. "
+"Behalte diesen Reset für später."
 
 #: src/codex/banked-resets/response.js:104
 msgid ""
@@ -380,7 +380,7 @@ msgstr "Einstellungen"
 #: src/panel/menu.js:286 src/panel/view-model.js:126
 #: src/panel/view-model.js:205 src/panel/view-model.js:210
 msgid "resets in --"
-msgstr "Auffüllung in --"
+msgstr "Reset in --"
 
 #: src/panel/menu.js:373
 #, javascript-format
@@ -394,11 +394,11 @@ msgstr "Details zu »%s« anzeigen"
 
 #: src/panel/menu.js:398
 msgid "Codex Usage"
-msgstr "Codex-Kontingent"
+msgstr "Codex Nutzung"
 
 #: src/panel/menu.js:420 src/panel/reset-confirmation.js:22
 msgid "Usage limit reset"
-msgstr "Kontingent auffüllen"
+msgstr "Reset des Nutzungslimits"
 
 #: src/panel/menu.js:431
 msgid "Checking…"
@@ -428,7 +428,7 @@ msgstr "weniger als 1 Minute"
 #: src/panel/reset-confirmation.js:49
 #, javascript-format
 msgid "%s window: resets in %s."
-msgstr "Nutzungszeitraum »%s«: Kontingent wird in %s aufgefüllt."
+msgstr "Nutzungszeitraum »%s«: Reset in %s."
 
 #: src/panel/reset-confirmation.js:58
 #, javascript-format
@@ -491,13 +491,13 @@ msgid ""
 "resets in --\n"
 "(%s)"
 msgstr ""
-"Auffüllung in --\n"
+"Reset in --\n"
 "(%s)"
 
 #: src/panel/view-model.js:212
 #, javascript-format
 msgid "resets in %s"
-msgstr "Auffüllung in %s"
+msgstr "Reset in %s"
 
 #: src/panel/view-model.js:213
 #, javascript-format
@@ -505,7 +505,7 @@ msgid ""
 "resets in %s\n"
 "(%s)"
 msgstr ""
-"Auffüllung in %s\n"
+"Reset in %s\n"
 "(%s)"
 
 #: src/panel/view-model.js:224
@@ -544,7 +544,7 @@ msgstr "Kontingent reicht bei aktuellem Verbrauch"
 #: src/panel/view-model.js:284
 #, javascript-format
 msgid "Pace: runs out ~%s early"
-msgstr "Kontingent reicht bis etwa %s vor der Auffüllung"
+msgstr "Kontingent reicht bis etwa %s vor dem Reset"
 
 #: src/panel/view-model.js:287
 #, javascript-format
@@ -637,8 +637,8 @@ msgstr "Bei knappem Kontingent automatisch einlösen"
 #: src/preferences/page.js:222
 msgid "Redeem below 2% remaining unless the window resets soon."
 msgstr ""
-"Bei weniger als 2 % Restkontingent einlösen, sofern das Kontingent nicht "
-"bald planmäßig aufgefüllt wird."
+"Bei weniger als 2 % Restkontingent einlösen, sofern der reguläre Reset "
+"nicht bald erfolgt."
 
 #: src/preferences/page.js:337
 msgid "Wait for scheduled reset"
@@ -696,7 +696,7 @@ msgid ""
 "exhaustion."
 msgstr ""
 "Benachrichtigen, wenn das Kontingent eines Nutzungszeitraums knapp wird, "
-"aufgebraucht ist oder danach wieder aufgefüllt wird."
+"aufgebraucht ist oder danach ein Reset erfolgt."
 
 #: src/preferences/page.js:456 ⁨standard input⁩:19
 msgid "Warning threshold (% left)"
@@ -788,9 +788,9 @@ msgid ""
 "*Not affiliated with or endorsed by OpenAI.*"
 msgstr ""
 "Behalte deine Codex-Nutzungsgrenzen in der oberen Leiste im Blick. Sieh "
-"dein Restkontingent, die Zeiten der nächsten Auffüllung und den "
-"Nutzungsverlauf. Eine Schätzung zeigt, ob dein Kontingent bis zur nächsten "
-"Auffüllung reicht.\n"
+"dein Restkontingent, die Zeiten der nächsten Resets und den "
+"Nutzungsverlauf. Eine Schätzung zeigt, ob dein Kontingent bis zum nächsten "
+"Reset reicht.\n"
 "\n"
 "Löse zusätzliche Resets direkt ein. Oder aktiviere das "
 "automatische Einlösen vor Ablauf oder bei knappem Restkontingent.\n"
@@ -836,8 +836,8 @@ msgid ""
 msgstr ""
 "Den zusätzlichen Reset mit dem nächsten Ablaufdatum einlösen, wenn "
 "ein geeigneter Nutzungszeitraum weniger als 2 % Restkontingent hat. "
-"Nutzungszeiträume überspringen, deren Kontingent bald planmäßig aufgefüllt "
-"wird. Nur nach erfolgreicher Aktualisierung der Kontingentinformationen prüfen."
+"Nutzungszeiträume überspringen, deren regulärer Reset bald erfolgt. "
+"Nur nach erfolgreicher Aktualisierung der Kontingentinformationen prüfen."
 
 #: ⁨standard input⁩:13
 msgid "Low-quota redemption policy migration completed"
@@ -880,7 +880,7 @@ msgstr ""
 "Nach erfolgreicher Aktualisierung der Kontingentinformationen "
 "benachrichtigen, wenn "
 "das Kontingent eines Nutzungszeitraums knapp wird, aufgebraucht ist oder "
-"danach wieder aufgefüllt wird. Jede Meldung nur einmal je Nutzungszeitraum "
+"danach ein Reset erfolgt. Jede Meldung nur einmal je Nutzungszeitraum "
 "und Kontingentzyklus senden. Zusätzliche Resets ausnehmen. Den "
 "Benachrichtigungsstatus löschen, wenn Benachrichtigungen oder die "
 "Erweiterung deaktiviert werden."

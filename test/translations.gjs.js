@@ -78,4 +78,9 @@ const actual = [
 ];
 for (const [index, value] of actual.entries()) equal(value, expected[index]);
 equal(getUsageWindowMetadata(18000).label, "5 hours");
+if (language === "de") {
+    equal(_("Codex Usage"), "Codex Nutzung");
+    equal(_("resets in %s"), "Reset in %s");
+    equal(_("Usage limit reset"), "Reset des Nutzungslimits");
+}
 print(`Gettext checks passed (${language})`);
