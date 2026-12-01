@@ -477,6 +477,7 @@ test("popup constrains its width independently of pace text and visible content"
     menu.addToMenu(nativeMenu);
     const stylesheet = readFileSync(new URL("../src/stylesheet.css", import.meta.url), "utf8");
     assert.match(stylesheet, /\.cx-popup-menu\s*\{\s*width:\s*28em;/);
+    assert.match(stylesheet, /\.cx-usage-prediction\s*\{\s*text-align:\s*left;/);
     const assertFixedWidth = () => {
         assert.equal(nativeMenu.box.classes.has("cx-popup-menu"), true);
     };

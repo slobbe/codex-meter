@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 
 - Fixed usage baseline markers in right-to-left layouts.
+- Fixed wrapped pace text to stay left-aligned.
 
 ## v0.13.0 (2026-11-26)
 
