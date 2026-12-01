@@ -1,0 +1,889 @@
+# Spanish translation for Codex Meter.
+# This file is distributed under the same license as Codex Meter.
+msgid ""
+msgstr ""
+"Project-Id-Version: Codex Meter\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-30 17:33+0100\n"
+"PO-Revision-Date: 2026-12-01 00:00+0000\n"
+"Last-Translator: Codex Meter contributors\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/background/monitor.js:425 src/background/monitor.js:1162
+msgid "Unable to load banked Codex reset details. Try again later."
+msgstr ""
+"No se pudieron cargar los detalles de los restablecimientos acumulados de "
+"Codex. Inténtalo de nuevo más tarde."
+
+#: src/background/monitor.js:436 src/background/monitor.js:478
+msgid "The Codex account changed. Choose a reset from the current account."
+msgstr ""
+"La cuenta de Codex ha cambiado. Elige un restablecimiento de la cuenta actual."
+
+#: src/background/monitor.js:449
+msgid ""
+"The selected banked Codex reset is no longer available. Choose another reset."
+msgstr ""
+"El restablecimiento acumulado de Codex seleccionado ya no está disponible. "
+"Elige otro restablecimiento."
+
+#: src/background/monitor.js:568
+msgid "Banked Codex reset redeemed."
+msgstr "Se ha canjeado el restablecimiento acumulado de Codex."
+
+#: src/background/monitor.js:921
+#, javascript-format
+msgid "%s usage window exhausted."
+msgstr "Se ha agotado la cuota del período de uso de %s."
+
+#: src/background/monitor.js:935
+#, javascript-format
+msgid "%s usage window is running low: %s left."
+msgstr "Queda poca cuota en el período de uso de %s: %s restante."
+
+#: src/background/monitor.js:947
+msgid "Codex account usage limit reached."
+msgstr "Se ha alcanzado el límite de uso de la cuenta de Codex."
+
+#: src/background/monitor.js:976
+#, javascript-format
+msgid "%s usage window reset."
+msgstr "Se ha restablecido la cuota del período de uso de %s."
+
+#: src/background/monitor.js:1120
+msgid "Expiring banked Codex reset redeemed automatically."
+msgstr ""
+"Se ha canjeado automáticamente un restablecimiento acumulado de Codex próximo "
+"a caducar."
+
+#: src/background/monitor.js:1121
+msgid "Banked Codex reset redeemed automatically near a usage limit."
+msgstr ""
+"Se ha canjeado automáticamente un restablecimiento acumulado de Codex al "
+"acercarse a un límite de uso."
+
+#: src/background/monitor.js:1168
+msgid "Unknown banked reset failure"
+msgstr "Error desconocido en el restablecimiento acumulado"
+
+#: src/background/monitor.js:1169
+#, javascript-format
+msgid "Banked Codex reset redemption failed: %s"
+msgstr "No se pudo canjear el restablecimiento acumulado de Codex: %s"
+
+#: src/background/refresh-error-message.js:8 src/codex/usage/api.js:17
+msgid "Codex usage refresh failed. Try again later."
+msgstr ""
+"No se pudieron actualizar los datos de uso de Codex. Inténtalo de nuevo más "
+"tarde."
+
+#: src/codex/auth/auth.js:31
+msgid ""
+"Codex access token is missing or invalid. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+"Falta el token de acceso de Codex o no es válido. Selecciona un archivo de "
+"credenciales de Codex válido en Preferencias o vuelve a iniciar sesión."
+
+#: src/codex/auth/auth.js:46
+msgid "The Codex token does not match the selected account. Sign in again."
+msgstr ""
+"El token de Codex no corresponde a la cuenta seleccionada. Vuelve a iniciar "
+"sesión."
+
+#: src/codex/auth/auth.js:67 src/codex/banked-resets/api.js:66
+msgid "The Codex account changed. Try again with the current account."
+msgstr ""
+"La cuenta de Codex ha cambiado. Inténtalo de nuevo con la cuenta actual."
+
+#: src/codex/auth/auth.js:107
+msgid ""
+"Codex auth file must contain a JSON object. Select a valid Codex credentials "
+"file in Preferences or sign in again."
+msgstr ""
+"El archivo de autenticación de Codex debe contener un objeto JSON. Selecciona "
+"un archivo de credenciales de Codex válido en Preferencias o vuelve a iniciar "
+"sesión."
+
+#: src/codex/auth/auth.js:119
+msgid ""
+"Codex auth file contains invalid JSON. Select a valid Codex credentials file "
+"in Preferences or sign in again."
+msgstr ""
+"El archivo de autenticación de Codex contiene JSON no válido. Selecciona un "
+"archivo de credenciales de Codex válido en Preferencias o vuelve a iniciar "
+"sesión."
+
+#: src/codex/auth/auth.js:132
+msgid ""
+"Codex auth file is missing. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+"No se encuentra el archivo de autenticación de Codex. Selecciona un archivo "
+"de credenciales de Codex válido en Preferencias o vuelve a iniciar sesión."
+
+#: src/codex/auth/auth.js:140
+msgid ""
+"Codex auth file could not be read. Select a valid Codex credentials file in "
+"Preferences or sign in again."
+msgstr ""
+"No se pudo leer el archivo de autenticación de Codex. Selecciona un archivo "
+"de credenciales de Codex válido en Preferencias o vuelve a iniciar sesión."
+
+#: src/codex/banked-resets/api.js:14
+msgid "Codex returned a malformed banked reset response."
+msgstr ""
+"Codex devolvió una respuesta mal formada sobre los restablecimientos "
+"acumulados."
+
+#: src/codex/banked-resets/api.js:15
+msgid "Codex returned an unexpected banked reset response format."
+msgstr ""
+"Codex devolvió una respuesta con un formato inesperado sobre los "
+"restablecimientos acumulados."
+
+#: src/codex/banked-resets/api.js:17
+msgid ""
+"Codex banked resets could not be reached. Check your network and try again."
+msgstr ""
+"No se pudo acceder a los restablecimientos acumulados de Codex. Comprueba la "
+"conexión de red e inténtalo de nuevo."
+
+#: src/codex/banked-resets/api.js:19
+msgid "Codex returned a banked reset response that is too large."
+msgstr ""
+"Codex devolvió una respuesta demasiado grande sobre los restablecimientos "
+"acumulados."
+
+#: src/codex/banked-resets/api.js:20 src/codex/usage/api.js:16
+msgid "Codex authentication expired. Please run `codex login` again."
+msgstr "La autenticación de Codex ha caducado. Ejecuta `codex login` de nuevo."
+
+#: src/codex/banked-resets/api.js:21
+msgid "Codex banked reset request failed. Try again later."
+msgstr ""
+"La solicitud de restablecimientos acumulados de Codex ha fallado. Inténtalo "
+"de nuevo más tarde."
+
+#: src/codex/banked-resets/api.js:22
+msgid "Codex returned an empty banked reset response."
+msgstr ""
+"Codex devolvió una respuesta vacía sobre los restablecimientos acumulados."
+
+#: src/codex/banked-resets/api.js:47
+msgid "Check banked Codex resets again before redeeming."
+msgstr ""
+"Vuelve a consultar los restablecimientos acumulados de Codex antes de "
+"canjearlos."
+
+#: src/codex/banked-resets/response.js:99
+msgid ""
+"Reset not redeemed. Codex reported nothing to reset. Keep this reset for "
+"later."
+msgstr ""
+"No se ha canjeado el restablecimiento. Codex indicó que no hay nada que "
+"restablecer. Conserva este restablecimiento para más adelante."
+
+#: src/codex/banked-resets/response.js:104
+msgid ""
+"Reset not redeemed. The selected reset is unavailable. Choose another reset."
+msgstr ""
+"No se ha canjeado el restablecimiento. El restablecimiento seleccionado no "
+"está disponible. Elige otro."
+
+#: src/codex/banked-resets/response.js:109
+msgid ""
+"Reset not redeemed. The selected reset was already redeemed. Choose another "
+"reset."
+msgstr ""
+"No se ha canjeado el restablecimiento. El restablecimiento seleccionado ya se "
+"había canjeado. Elige otro."
+
+#: src/codex/banked-resets/response.js:173
+msgid "Codex returned banked reset data this extension does not understand."
+msgstr ""
+"Codex devolvió datos de restablecimientos acumulados que esta extensión no "
+"puede interpretar."
+
+#: src/codex/usage/api.js:10
+msgid "Codex returned a malformed response."
+msgstr "Codex devolvió una respuesta mal formada."
+
+#: src/codex/usage/api.js:11
+msgid "Codex returned an unexpected response format."
+msgstr "Codex devolvió una respuesta con un formato inesperado."
+
+#: src/codex/usage/api.js:13
+msgid "Codex usage could not be reached. Check your network and try again."
+msgstr ""
+"No se pudo acceder a los datos de uso de Codex. Comprueba la conexión de red "
+"e inténtalo de nuevo."
+
+#: src/codex/usage/api.js:15
+msgid "Codex returned a response that is too large."
+msgstr "Codex devolvió una respuesta demasiado grande."
+
+#: src/codex/usage/api.js:18
+msgid "Codex returned an empty response."
+msgstr "Codex devolvió una respuesta vacía."
+
+#: src/codex/usage/model.js:22 src/codex/usage/model.js:65 src/panel/menu.js:69
+msgid "Usage"
+msgstr "Uso"
+
+#: src/codex/usage/model.js:29
+msgid "Weekly"
+msgstr "Semanal"
+
+#: src/codex/usage/model.js:31
+#, javascript-format
+msgid "%d week"
+msgid_plural "%d weeks"
+msgstr[0] "%d semana"
+msgstr[1] "%d semanas"
+
+#: src/codex/usage/model.js:40
+msgid "Hourly"
+msgstr "Por hora"
+
+#: src/codex/usage/model.js:42
+#, javascript-format
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d hora"
+msgstr[1] "%d horas"
+
+#: src/codex/usage/model.js:48
+#, javascript-format
+msgid "%d second"
+msgid_plural "%d seconds"
+msgstr[0] "%d segundo"
+msgstr[1] "%d segundos"
+
+#: src/codex/usage/response.js:173
+msgid "Codex returned data this extension does not understand."
+msgstr "Codex devolvió datos que esta extensión no puede interpretar."
+
+#: src/panel/activity-grid-model.js:8
+msgid "Future"
+msgstr "Futuro"
+
+#: src/panel/activity-grid-model.js:9
+msgid "No data"
+msgstr "Sin datos"
+
+#: src/panel/activity-grid-model.js:10
+msgid "No activity"
+msgstr "Sin actividad"
+
+#: src/panel/activity-grid-model.js:11
+msgid "Low activity"
+msgstr "Actividad baja"
+
+#: src/panel/activity-grid-model.js:12
+msgid "Medium activity"
+msgstr "Actividad media"
+
+#: src/panel/activity-grid-model.js:13
+msgid "High activity"
+msgstr "Actividad alta"
+
+#: src/panel/activity-grid-model.js:35
+#, javascript-format
+msgid "Activity over %d day"
+msgid_plural "Activity over %d days"
+msgstr[0] "Actividad durante %d día"
+msgstr[1] "Actividad durante %d días"
+
+#: src/panel/activity-grid-model.js:120
+#, javascript-format
+msgid "6-hour blocks: %d active, %d with no activity, %d with no data."
+msgstr "Bloques de 6 horas: %d con actividad, %d sin actividad, %d sin datos."
+
+#: src/panel/activity-grid.js:12
+msgid "midnight to 6 am"
+msgstr "de medianoche a las 6:00"
+
+#: src/panel/activity-grid.js:13
+msgid "6 am to noon"
+msgstr "de las 6:00 al mediodía"
+
+#: src/panel/activity-grid.js:14
+msgid "noon to 6 pm"
+msgstr "del mediodía a las 18:00"
+
+#: src/panel/activity-grid.js:15
+msgid "6 pm to midnight"
+msgstr "de las 18:00 a medianoche"
+
+#: src/panel/activity-grid.js:24
+msgid "Use arrow keys to inspect activity."
+msgstr "Usa las teclas de flecha para consultar la actividad."
+
+#: src/panel/activity-grid.js:133
+#, javascript-format
+msgid "%s, %s: %s"
+msgstr "%s, %s: %s"
+
+#: src/panel/indicator.js:266
+msgid "Unable to load usage"
+msgstr "No se pudieron cargar los datos de uso"
+
+#: src/panel/menu.js:15 src/panel/menu.js:128
+msgid "Banked Resets"
+msgstr "Restablecimientos acumulados"
+
+#: src/panel/menu.js:27
+msgid "Loading usage…"
+msgstr "Cargando datos de uso…"
+
+#: src/panel/menu.js:118
+msgid "Refreshing…"
+msgstr "Actualizando…"
+
+#: src/panel/menu.js:119 src/panel/menu.js:195 src/panel/view-model.js:62
+msgid "Not refreshed yet"
+msgstr "Aún no se ha actualizado"
+
+#: src/panel/menu.js:129
+#, javascript-format
+msgid "Banked Resets (%d)"
+msgstr "Restablecimientos acumulados (%d)"
+
+#: src/panel/menu.js:136
+msgid "Loading banked resets…"
+msgstr "Cargando restablecimientos acumulados…"
+
+#: src/panel/menu.js:138
+#, javascript-format
+msgid "Banked resets unavailable: %s"
+msgstr "Restablecimientos acumulados no disponibles: %s"
+
+#: src/panel/menu.js:139
+msgid "Banked resets unavailable"
+msgstr "Restablecimientos acumulados no disponibles"
+
+#: src/panel/menu.js:141
+msgid "Redeeming reset…"
+msgstr "Canjeando restablecimiento…"
+
+#: src/panel/menu.js:143
+msgid "No banked resets available"
+msgstr "No hay restablecimientos acumulados disponibles"
+
+#: src/panel/menu.js:200
+msgid "Refresh"
+msgstr "Actualizar"
+
+#: src/panel/menu.js:204
+msgid "Preferences"
+msgstr "Preferencias"
+
+#: src/panel/menu.js:286 src/panel/view-model.js:126 src/panel/view-model.js:205
+#: src/panel/view-model.js:210
+msgid "resets in --"
+msgstr "se restablece en --"
+
+#: src/panel/menu.js:373
+#, javascript-format
+msgid "Hide %s details"
+msgstr "Ocultar detalles de %s"
+
+#: src/panel/menu.js:373
+#, javascript-format
+msgid "Show %s details"
+msgstr "Mostrar detalles de %s"
+
+#: src/panel/menu.js:398
+msgid "Codex Usage"
+msgstr "Uso de Codex"
+
+#: src/panel/menu.js:420 src/panel/reset-confirmation.js:22
+msgid "Usage limit reset"
+msgstr "Restablecimiento del límite de uso"
+
+#: src/panel/menu.js:431
+msgid "Checking…"
+msgstr "Comprobando…"
+
+#: src/panel/menu.js:433
+#, javascript-format
+msgid "Expires in %s"
+msgstr "Caduca en %s"
+
+#: src/panel/menu.js:434
+msgid "Expiry unknown"
+msgstr "Caducidad desconocida"
+
+#: src/panel/reset-confirmation.js:35
+msgid "Granted"
+msgstr "Concedido"
+
+#: src/panel/reset-confirmation.js:36
+msgid "Expires"
+msgstr "Caduca"
+
+#: src/panel/reset-confirmation.js:46
+msgid "less than 1 minute"
+msgstr "menos de 1 minuto"
+
+#: src/panel/reset-confirmation.js:49
+#, javascript-format
+msgid "%s window: resets in %s."
+msgstr "Período de %s: se restablece en %s."
+
+#: src/panel/reset-confirmation.js:58
+#, javascript-format
+msgid "This will consume this %s reset. This action cannot be undone"
+msgstr ""
+"Esto consumirá este restablecimiento %s. Esta acción no se puede deshacer"
+
+#: src/panel/reset-confirmation.js:70 src/preferences/page.js:159
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/panel/reset-confirmation.js:75
+msgid "Redeem"
+msgstr "Canjear"
+
+#: src/panel/reset-confirmation.js:75
+msgid "Redeem anyway"
+msgstr "Canjear de todos modos"
+
+#: src/panel/reset-confirmation.js:89 src/panel/view-model.js:44
+#, javascript-format
+msgid "%s: %s"
+msgstr "%s: %s"
+
+#. Translators: BCP 47 locale for the date and time in the confirmation dialog.
+#: src/panel/reset-confirmation.js:109
+msgid "en-GB"
+msgstr "es-ES"
+
+#: src/panel/view-model.js:13
+msgid "Loading usage"
+msgstr "Cargando datos de uso"
+
+#: src/panel/view-model.js:13 src/panel/view-model.js:47
+msgid "Usage unavailable"
+msgstr "Datos de uso no disponibles"
+
+#: src/panel/view-model.js:43
+msgid "unavailable"
+msgstr "no disponible"
+
+#: src/panel/view-model.js:61
+#, javascript-format
+msgid "Last refreshed at %s"
+msgstr "Última actualización a las %s"
+
+#: src/panel/view-model.js:90
+msgid "Showing cached data"
+msgstr "Se muestran los datos en caché"
+
+#: src/panel/view-model.js:92
+#, javascript-format
+msgid "Refresh failed: %s"
+msgstr "Error al actualizar: %s"
+
+#: src/panel/view-model.js:211
+#, javascript-format
+msgid ""
+"resets in --\n"
+"(%s)"
+msgstr ""
+"se restablece en --\n"
+"(%s)"
+
+#: src/panel/view-model.js:212
+#, javascript-format
+msgid "resets in %s"
+msgstr "se restablece en %s"
+
+#: src/panel/view-model.js:213
+#, javascript-format
+msgid ""
+"resets in %s\n"
+"(%s)"
+msgstr ""
+"se restablece en %s\n"
+"(%s)"
+
+#: src/panel/view-model.js:224
+#, javascript-format
+msgid "%dd"
+msgstr "%dd"
+
+#: src/panel/view-model.js:224
+#, javascript-format
+msgid "%dd %dh"
+msgstr "%dd %dh"
+
+#: src/panel/view-model.js:226
+#, javascript-format
+msgid "%dh"
+msgstr "%dh"
+
+#: src/panel/view-model.js:226
+#, javascript-format
+msgid "%dh %dm"
+msgstr "%dh %dm"
+
+#: src/panel/view-model.js:227
+#, javascript-format
+msgid "%dm"
+msgstr "%dm"
+
+#: src/panel/view-model.js:274
+msgid "Quota exhausted"
+msgstr "Cuota agotada"
+
+#: src/panel/view-model.js:275
+msgid "Pace: safe"
+msgstr "Ritmo: la cuota durará"
+
+#: src/panel/view-model.js:284
+#, javascript-format
+msgid "Pace: runs out ~%s early"
+msgstr "Ritmo: la cuota se agotará ~%s antes"
+
+#: src/panel/view-model.js:287
+#, javascript-format
+msgid "Pace: runs out in ~%s"
+msgstr "Ritmo: la cuota se agotará en ~%s"
+
+#: src/panel/view-model.js:321
+#, javascript-format
+msgid "%s left"
+msgstr "%s restante"
+
+#: src/panel/view-model.js:321
+#, javascript-format
+msgid "%s used"
+msgstr "%s usado"
+
+#: src/panel/view-model.js:326
+msgid "banked"
+msgstr "acumulado"
+
+#: src/panel/view-model.js:327
+msgid "weekly"
+msgstr "semanal"
+
+#: src/panel/view-model.js:328
+msgid "usage limit"
+msgstr "del límite de uso"
+
+#: src/preferences/page.js:60
+msgid "Credentials"
+msgstr "Credenciales"
+
+#: src/preferences/page.js:62 ⁨standard input⁩:2
+msgid "Credentials file"
+msgstr "Archivo de credenciales"
+
+#: src/preferences/page.js:66
+msgid "Choose File…"
+msgstr "Seleccionar archivo…"
+
+#: src/preferences/page.js:69
+msgid "Reset to default credentials file."
+msgstr "Restaurar el archivo de credenciales predeterminado."
+
+#: src/preferences/page.js:93
+msgid "Could not save the credentials file setting."
+msgstr "No se pudo guardar la configuración del archivo de credenciales."
+
+#: src/preferences/page.js:110
+msgid "Could not verify this file. Select a readable Codex credentials file."
+msgstr ""
+"No se pudo verificar este archivo. Selecciona un archivo de credenciales de "
+"Codex que se pueda leer."
+
+#: src/preferences/page.js:154
+msgid "Select credentials file"
+msgstr "Seleccionar archivo de credenciales"
+
+#: src/preferences/page.js:158
+msgid "Select"
+msgstr "Seleccionar"
+
+#: src/preferences/page.js:161
+msgid "JSON files (*.json)"
+msgstr "Archivos JSON (*.json)"
+
+#: src/preferences/page.js:177
+msgid "Select a local credentials file."
+msgstr "Selecciona un archivo de credenciales local."
+
+#: src/preferences/page.js:208
+msgid "Banked resets"
+msgstr "Restablecimientos acumulados"
+
+#: src/preferences/page.js:213 ⁨standard input⁩:9
+msgid "Auto-redeem expiring resets"
+msgstr "Canjear automáticamente los restablecimientos próximos a caducar"
+
+#: src/preferences/page.js:214 ⁨standard input⁩:10
+msgid "Redeem a banked reset automatically within 1 hour of expiry."
+msgstr ""
+"Canjear automáticamente un restablecimiento acumulado cuando falte 1 hora o "
+"menos para que caduque."
+
+#: src/preferences/page.js:221
+msgid "Auto-redeem on low remaining usage"
+msgstr "Canjear automáticamente cuando quede poca cuota"
+
+#: src/preferences/page.js:222
+msgid "Redeem below 2% remaining unless the window resets soon."
+msgstr ""
+"Canjear cuando quede menos del 2 % de cuota, salvo que el período se "
+"restablezca pronto."
+
+#: src/preferences/page.js:337
+msgid "Wait for scheduled reset"
+msgstr "Esperar al restablecimiento programado"
+
+#: src/preferences/page.js:378
+msgid "Keep banked reset if scheduled reset comes soon."
+msgstr ""
+"Conservar el restablecimiento acumulado si falta poco para el "
+"restablecimiento programado."
+
+#: src/preferences/page.js:379
+msgid "Refresh usage to see your windows."
+msgstr "Actualiza los datos de uso para ver tus períodos."
+
+#: src/preferences/page.js:387
+msgid "5 hour"
+msgstr "5 horas"
+
+#: src/preferences/page.js:390
+#, javascript-format
+msgid "%s window"
+msgstr "Período de %s"
+
+#: src/preferences/page.js:396
+#, javascript-format
+msgid "Set to 0 to never skip. Set to %s to disable auto-redeem."
+msgstr ""
+"Establece 0 para no omitir nunca el canje. Establece %s para desactivar el "
+"canje automático."
+
+#: src/preferences/page.js:399
+msgid "Set to 0 to never skip."
+msgstr "Establece 0 para no omitir nunca el canje."
+
+#: src/preferences/page.js:401
+#, javascript-format
+msgid "%s (minutes)"
+msgstr "%s (minutos)"
+
+#: src/preferences/page.js:443
+msgid "Notifications"
+msgstr "Notificaciones"
+
+#: src/preferences/page.js:448 ⁨standard input⁩:17
+msgid "Usage notifications"
+msgstr "Notificaciones de uso"
+
+#: src/preferences/page.js:450
+msgid ""
+"Notify when a usage window runs low, is exhausted, or resets after exhaustion."
+msgstr ""
+"Notificar cuando quede poca cuota en un período de uso, se agote o se "
+"restablezca después de agotarse."
+
+#: src/preferences/page.js:456 ⁨standard input⁩:19
+msgid "Warning threshold (% left)"
+msgstr "Umbral de aviso (% restante)"
+
+#: src/preferences/page.js:457
+msgid "Warn when remaining usage reaches this threshold."
+msgstr "Avisar cuando la cuota restante alcance este umbral."
+
+#: src/preferences/page.js:485
+msgid "Appearance"
+msgstr "Apariencia"
+
+#: src/preferences/page.js:492
+msgid "Percentage meaning"
+msgstr "Significado del porcentaje"
+
+#: src/preferences/page.js:493
+msgid "Show remaining or used capacity."
+msgstr "Mostrar la capacidad restante o utilizada."
+
+#: src/preferences/page.js:495
+msgid "% left"
+msgstr "% restante"
+
+#: src/preferences/page.js:496
+msgid "% used"
+msgstr "% usado"
+
+#: src/preferences/page.js:505
+msgid "Indicator icon"
+msgstr "Icono del indicador"
+
+#: src/preferences/page.js:506
+msgid "Icon shown in the top panel."
+msgstr "Icono que se muestra en el panel superior."
+
+#: src/preferences/page.js:510
+msgid "'CX' monogram"
+msgstr "Monograma «CX»"
+
+#: src/preferences/page.js:519
+msgid "Indicator progress style"
+msgstr "Estilo de progreso del indicador"
+
+#: src/preferences/page.js:520
+msgid "How usage appears in the top panel."
+msgstr "Cómo se muestra el uso en el panel superior."
+
+#: src/preferences/page.js:522
+msgid "Bar"
+msgstr "Barra"
+
+#: src/preferences/page.js:523
+msgid "Circle"
+msgstr "Círculo"
+
+#: src/preferences/page.js:524
+msgid "Number"
+msgstr "Número"
+
+#: src/preferences/page.js:534
+msgid "Background refresh"
+msgstr "Actualización en segundo plano"
+
+#: src/preferences/page.js:589
+msgid "Interval (minutes)"
+msgstr "Intervalo (minutos)"
+
+#: src/preferences/page.js:590 ⁨standard input⁩:8
+msgid "Set to 0 to refresh manually."
+msgstr "Establece 0 para actualizar manualmente."
+
+#: src/preferences/page.js:630
+msgid "About"
+msgstr "Acerca de"
+
+#: ⁨standard input⁩:1
+msgid ""
+"Track your Codex usage limits from the panel. See remaining quota, resets "
+"times, usage trends, and estimates of whether your quota will last until it "
+"resets.\n"
+"\n"
+"Redeem banked resets directly, or enable automatic redemption before expiry "
+"or when remaining quota runs low.\n"
+"\n"
+"Uses your existing Codex CLI or ChatGPT desktop credentials.\n"
+"\n"
+"*Not affiliated with or endorsed by OpenAI.*"
+msgstr ""
+"Consulta tus límites de uso de Codex desde el panel. Comprueba la cuota "
+"restante, los plazos de restablecimiento, las tendencias de uso y las "
+"estimaciones de si tu cuota durará hasta el próximo restablecimiento.\n"
+"\n"
+"Canjea restablecimientos acumulados directamente o activa el canje automático "
+"antes de que caduquen o cuando quede poca cuota.\n"
+"\n"
+"Usa tus credenciales existentes de Codex CLI o de la aplicación de escritorio "
+"de ChatGPT.\n"
+"\n"
+"*Sin afiliación ni respaldo de OpenAI.*"
+
+#: ⁨standard input⁩:3
+msgid ""
+"Local Codex credentials file. A leading ~/ is resolved to the user's home "
+"directory."
+msgstr ""
+"Archivo local de credenciales de Codex. El prefijo ~/ corresponde a la "
+"carpeta personal del usuario."
+
+#: ⁨standard input⁩:4
+msgid "Show percentages as"
+msgstr "Mostrar porcentajes como"
+
+#: ⁨standard input⁩:5
+msgid "Icon"
+msgstr "Icono"
+
+#: ⁨standard input⁩:6
+msgid "Display mode"
+msgstr "Modo de visualización"
+
+#: ⁨standard input⁩:7
+msgid "Background refresh interval (minutes)"
+msgstr "Intervalo de actualización en segundo plano (minutos)"
+
+#: ⁨standard input⁩:11
+msgid "Auto-redeem when remaining usage is low"
+msgstr "Canjear automáticamente cuando quede poca cuota"
+
+#: ⁨standard input⁩:12
+msgid ""
+"Redeem the banked reset nearest to expiry when an eligible window has less "
+"than 2% quota remaining. Skip windows that reset soon. Check only after a "
+"successful usage refresh."
+msgstr ""
+"Canjear el restablecimiento acumulado más próximo a caducar cuando quede "
+"menos del 2 % de cuota en un período apto. Omitir los períodos que se "
+"restablezcan pronto. Comprobar solo después de actualizar correctamente los "
+"datos de uso."
+
+#: ⁨standard input⁩:13
+msgid "Low-quota redemption policy migration completed"
+msgstr "Migración de la política de canje por cuota baja completada"
+
+#: ⁨standard input⁩:14
+msgid ""
+"Records the one-time reset of the low-quota redemption opt-in when its "
+"threshold and window rules changed."
+msgstr ""
+"Registra el restablecimiento único de la opción de canje por cuota baja tras "
+"el cambio del umbral y de las reglas de los períodos."
+
+#: ⁨standard input⁩:15
+msgid "Skip periods for banked resets"
+msgstr "Períodos de exclusión para los restablecimientos acumulados"
+
+#: ⁨standard input⁩:16
+msgid ""
+"Minutes before a scheduled reset to skip low-quota auto-redemption, by usage "
+"window ID. Set a window to 0 to turn off its skip period. Set the full window "
+"length to disable low-quota auto-redemption for that window."
+msgstr ""
+"Minutos antes de un restablecimiento programado durante los que se omite el "
+"canje automático por cuota baja, por identificador de período de uso. "
+"Establece 0 en un período para desactivar su intervalo de exclusión. "
+"Establece la duración completa del período para desactivar el canje "
+"automático por cuota baja en ese período."
+
+#: ⁨standard input⁩:18
+msgid ""
+"Notify after successful usage refreshes when a window runs low, is exhausted, "
+"or resets after exhaustion. Send each alert once per window per quota cycle. "
+"Exclude banked resets. Clear notification state when notifications or the "
+"extension are disabled."
+msgstr ""
+"Notificar después de actualizar correctamente los datos de uso cuando quede "
+"poca cuota en un período, se agote o se restablezca después de agotarse. "
+"Enviar cada aviso una vez por período y ciclo de cuota. Excluir los "
+"restablecimientos acumulados. Borrar el estado de las notificaciones al "
+"desactivar las notificaciones o la extensión."
+
+#: ⁨standard input⁩:20
+msgid ""
+"Percentage remaining at or below which to warn when usage notifications are "
+"enabled."
+msgstr ""
+"Porcentaje restante a partir del cual se avisa, si se alcanza o se baja de "
+"él, cuando las notificaciones de uso están activadas."

@@ -538,7 +538,7 @@ msgid "Credentials file"
 msgstr ""
 
 #: src/preferences/page.js:66
-msgid "Browse…"
+msgid "Choose File…"
 msgstr ""
 
 #: src/preferences/page.js:69

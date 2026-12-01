@@ -582,8 +582,8 @@ msgid "Credentials file"
 msgstr "Zugangsdaten-Datei"
 
 #: src/preferences/page.js:66
-msgid "Browse…"
-msgstr "Durchsuchen …"
+msgid "Choose File…"
+msgstr "Datei auswählen …"
 
 #: src/preferences/page.js:69
 msgid "Reset to default credentials file."

@@ -53,6 +53,17 @@ const expected = {
         "1 Sekunde",
         "2 Sekunden",
     ],
+    es: [
+        "Preferencias",
+        "1h 30m",
+        "25% restante",
+        "Actividad durante 28 días",
+        "2 horas",
+        "5 horas",
+        "21 horas",
+        "1 segundo",
+        "2 segundos",
+    ],
 }[language];
 const actual = [
     _("Preferences"),

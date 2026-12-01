@@ -79,6 +79,7 @@ Available languages:
 - English (default)
 - German
 - Russian
+- Spanish
 
 Want to add or improve a translation? [Open an issue](https://github.com/slobbe/codex-meter/issues) or submit a pull request with changes to the files in [`po/`](po/).
 

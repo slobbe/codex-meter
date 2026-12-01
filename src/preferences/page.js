@@ -63,7 +63,7 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
         subtitle_selectable: true,
         use_markup: false,
     });
-    const browse = new Gtk.Button({ label: _("Browse…"), valign: Gtk.Align.CENTER });
+    const browse = new Gtk.Button({ label: _("Choose File…"), valign: Gtk.Align.CENTER });
     const reset = new Gtk.Button({
         icon_name: "edit-undo-symbolic",
         tooltip_text: _("Reset to default credentials file."),

@@ -456,8 +456,8 @@ msgstr "Учётные данные"
 msgid "Credentials file"
 msgstr "Файл учётных данных"
 
-msgid "Browse…"
-msgstr "Обзор…"
+msgid "Choose File…"
+msgstr "Выбрать файл…"
 
 msgid "Reset to default credentials file."
 msgstr "Восстановить путь к файлу учётных данных по умолчанию."
