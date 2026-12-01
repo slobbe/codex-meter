@@ -69,11 +69,15 @@ export class UsageBar {
         this._barMarker.width = BASELINE_MARKER_WIDTH;
         this._barMarker.height = this.actor.height;
         this._barMarker.visible = Number.isFinite(this._state.displayBaselinePercentValue);
-        this._barMarker.x = calculateBarMarkerPosition(
+        const markerX = calculateBarMarkerPosition(
             width,
             this._barMarker.width,
             this._state.displayBaselinePercentValue,
         );
+        this._barMarker.x =
+            this.actor.get_text_direction() === Clutter.TextDirection.RTL
+                ? width - this._barMarker.width - markerX
+                : markerX;
         this._barMarker.y = 1;
     }
 

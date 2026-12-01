@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Added Russian localization (thanks to [falbue](https://github.com/falbue)).
 - Added German localization.
 
+### Fixed
+
+- Fixed usage baseline markers in right-to-left layouts.
+
 ## v0.13.0 (2026-11-26)
 
 ### Added

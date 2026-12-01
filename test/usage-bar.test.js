@@ -13,12 +13,14 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         }
         add_child(actor) { this.children.push(actor); }
         connect() {}
+        get_text_direction() { return this.text_direction ?? 1; }
         add_style_class_name(name) { this.classes.add(name); }
         remove_style_class_name(name) { this.classes.delete(name); }
     }
     export default {
         Widget: Actor, BoxLayout: Actor, FixedLayout: class {},
         ActorAlign: { CENTER: 0, START: 1, FILL: 2 },
+        TextDirection: { LTR: 1, RTL: 2 },
     };
 `)}`;
 const hooks = registerHooks({
@@ -48,6 +50,23 @@ test("panel bars use pace colors and clear the previous color on updates", () =>
         assert.equal(bar._barFill.width, 100 - percentValue);
     }
 });
+
+for (const [direction, textDirection, expectedX] of [
+    ["LTR", 1, 24],
+    ["RTL", 2, 73],
+]) {
+    test(`popup baseline markers follow ${direction} text direction`, () => {
+        const bar = new UsageBar("menu");
+        bar.actor.text_direction = textDirection;
+        bar.update({
+            percentValue: 40,
+            displayPercentValue: 40,
+            displayBaselinePercentValue: 25,
+        });
+        assert.equal(bar._barMarker.visible, true);
+        assert.equal(bar._barMarker.x, expectedX);
+    });
+}
 
 test("popup bars use pace colors while preserving fill and baseline markers", () => {
     const bar = new UsageBar("menu");
