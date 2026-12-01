@@ -1,6 +1,7 @@
 import { _ } from "../i18n.js";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
+import GObject from "gi://GObject";
 import { CodexError } from "../codex/error.js";
 import Soup from "gi://Soup";
 import { isCancellationError } from "./files.js";
@@ -109,6 +110,11 @@ export async function fetchJson(url, config, options = {}) {
             });
             if (callerCancellable) {
                 cancellationId = callerCancellable.connect(() => {
+                    // Gio.Cancellable.disconnect() would deadlock inside this callback.
+                    if (cancellationId !== 0) {
+                        GObject.signal_handler_disconnect(callerCancellable, cancellationId);
+                        cancellationId = 0;
+                    }
                     removeDeadline();
                     cancellable.cancel();
                 });

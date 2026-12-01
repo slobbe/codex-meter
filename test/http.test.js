@@ -18,6 +18,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         Cancellable: class {
             handlers = new Set();
             error = null;
+            cancelling = false;
 
             connect(handler) {
                 if (this.error) {
@@ -28,12 +29,17 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
                 return handler;
             }
 
-            disconnect(handler) { this.handlers.delete(handler); }
+            disconnect(handler) {
+                if (this.cancelling) throw new Error('Cancellable.disconnect would deadlock');
+                this.handlers.delete(handler);
+            }
 
             cancel() {
                 if (this.error) return;
                 this.error = new GLib.Error('Cancelled');
+                this.cancelling = true;
                 for (const handler of this.handlers) handler();
+                this.cancelling = false;
             }
 
             set_error_if_cancelled() {
@@ -57,12 +63,18 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         },
         Bytes: class {},
     };
+    export const GObject = {
+        signal_handler_disconnect(object, handler) {
+            if (!object.handlers.delete(handler)) throw new Error('Unknown signal handler');
+        },
+    };
     export const Soup = { Session: class {}, Message: {}, MessageFlags: { NO_REDIRECT: 2 } };
 `)}`;
 const giStubs = new Map(
     [
         ["gi://Gio", "Gio"],
         ["gi://GLib", "GLib"],
+        ["gi://GObject", "GObject"],
         ["gi://Soup", "Soup"],
     ].map(([specifier, name]) => [
         specifier,
@@ -195,7 +207,7 @@ test("fetchJson aborts after a network failure and preserves its error mapping",
     assert.equal(deadlines.size, 0);
 });
 
-test("fetchJson removes the deadline as soon as the caller cancels", async () => {
+test("fetchJson removes the deadline and handler as soon as the caller cancels", async () => {
     let rejectRequest;
     const pending = new Promise((_resolve, reject) => {
         rejectRequest = reject;
@@ -207,8 +219,10 @@ test("fetchJson removes the deadline as soon as the caller cancels", async () =>
 
     assert.notEqual(transfer, cancellable);
     assert.equal(deadlines.size, 1);
+    assert.equal(cancellable.handlers.size, 1);
     cancellable.cancel();
     assert.equal(deadlines.size, 0);
+    assert.equal(cancellable.handlers.size, 0);
     assert.ok(transfer.error);
     assert.equal(sessions[0].abortCount, 0);
 
@@ -229,6 +243,25 @@ test("fetchJson does not start an already cancelled transfer", async () => {
     assert.equal(sessions[0].sendArgs, undefined);
     assert.equal(sessions[0].abortCount, 1);
     assert.equal(deadlines.size, 0);
+});
+
+test("fetchJson handles cancellation during connect when no handler ID is returned", async () => {
+    const { fetchJson, sessions, deadlines } = createHttp({
+        send: (_message, _priority, transfer) => transfer.set_error_if_cancelled(),
+    });
+    const cancellable = new Gio.Cancellable();
+    const connect = cancellable.connect;
+    cancellable.connect = (handler) => {
+        cancellable.cancel();
+        return connect.call(cancellable, handler);
+    };
+
+    await assert.rejects(fetchJson(url, config, { cancellable }), (error) => {
+        return error === sessions[0].sendArgs[2].error;
+    });
+    assert.equal(cancellable.handlers.size, 0);
+    assert.equal(deadlines.size, 0);
+    assert.equal(sessions[0].abortCount, 1);
 });
 
 test("fetchJson applies the original deadline even after the response makes progress", async () => {

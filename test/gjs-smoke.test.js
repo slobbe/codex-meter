@@ -1,4 +1,5 @@
 import Gio from "gi://Gio";
+import GObject from "gi://GObject";
 import Soup from "gi://Soup";
 import { fetchJson } from "../src/io/http.js";
 
@@ -46,11 +47,20 @@ const config = {
 const limits = gzip(`{"data":"${"x".repeat(1024 * 1024)}"}`);
 const cancellable = new Gio.Cancellable();
 let redirected = false;
+let cancellationHandlerPending = false;
 server.add_handler(null, (_server, message, path) => {
     if (path === "/redirect") {
         message.set_redirect(307, "/target");
     } else {
-        if (path === "/cancel") cancellable.cancel();
+        if (path === "/cancel") {
+            cancellable.cancel();
+            cancellationHandlerPending = GObject.signal_has_handler_pending(
+                cancellable,
+                GObject.signal_lookup("cancelled", Gio.Cancellable.$gtype),
+                0,
+                true,
+            );
+        }
         const body = path === "/oversized" ? limits : gzip('{"ok":true}');
         if (path === "/target") redirected = true;
         message.get_response_headers().append("Content-Encoding", "gzip");
@@ -90,6 +100,9 @@ try {
             if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) throw error;
         },
     );
+    if (cancellationHandlerPending) {
+        throw new Error("Caller cancellation handler remained connected");
+    }
     console.log("Passed local Soup redirect, decoded response limit, and cancellation checks.");
 } finally {
     server.disconnect();
