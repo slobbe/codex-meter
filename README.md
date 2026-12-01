@@ -72,6 +72,20 @@ Codex Meter reads authentication credentials from the file selected in Preferenc
 
 Codex Meter caches usage data in `~/.cache/codex-meter` and `~/.local/state/codex-meter`. It uses up to 30 days of usage history, with a limit of 25,000 entries. It removes older entries from disk in batches.
 
+## Translations
+
+Available languages:
+
+- English (default)
+- German
+- Russian
+
+Want to add or improve a translation? [Open an issue](https://github.com/slobbe/codex-meter/issues) or submit a pull request with changes to the files in [`po/`](po/).
+
+## Contributing
+
+See the [contributing guide](CONTRIBUTING.md) to report bugs, suggest changes, or submit a pull request.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE)
