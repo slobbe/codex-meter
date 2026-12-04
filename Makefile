@@ -7,12 +7,13 @@ DEV=0
 ZIP=$(UUID)-$(if $(filter 1,$(DEV)),dev,v$(VERSION)).zip
 
 .DEFAULT_GOAL := help
-.PHONY: help check check-js check-gjs check-schemas check-translations update-pot prepare pack install reload clean
+.PHONY: help check check-js check-gjs check-preferences check-schemas check-translations update-pot prepare pack install reload clean
 
 help:
 	@printf '%s\n' \
 		'Pipeline commands:' \
-		'  make check                   Run all checks and tests' \
+		'  make check                   Run headless checks and tests' \
+		'  make check-preferences       Run native preferences tests (requires a GTK display)' \
 		'  make update-pot              Regenerate the Gettext template' \
 		'  make pack                    Build a release-format zip (does not publish)' \
 		'' \
@@ -40,6 +41,18 @@ check-gjs:
 	gjs -m test/credentials-storage.gjs.js
 	gjs -m test/lifecycle.gjs.js
 	gjs -m test/monitor.gjs.js
+
+check-preferences:
+	@set -eu; \
+	stage=$$(mktemp -d); \
+	trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
+	mkdir -p "$$stage/cache" "$$stage/state" "$$stage/schemas"; \
+	cp src/schemas/*.gschema.xml "$$stage/schemas/"; \
+	glib-compile-schemas --strict "$$stage/schemas"; \
+	LC_ALL=C LANGUAGE= GSETTINGS_BACKEND=memory \
+		GSETTINGS_SCHEMA_DIR="$$stage/schemas" \
+		XDG_CACHE_HOME="$$stage/cache" XDG_STATE_HOME="$$stage/state" \
+		gjs -m test/preferences-cache.gjs.js
 
 check-schemas:
 	glib-compile-schemas --strict --dry-run src/schemas
