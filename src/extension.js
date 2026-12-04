@@ -21,6 +21,7 @@ import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { CodexMonitor } from "./background/monitor.js";
 import { resolveCredentialsPath } from "./codex/auth/auth.js";
 import { CodexMeterIndicator } from "./panel/indicator.js";
+import { startHttpSession, stopHttpSession } from "./io/http.js";
 import {
     migrateSettings,
     SETTINGS_CREDENTIALS_PATH,
@@ -59,6 +60,7 @@ export default class CodexMeterExtension extends Extension {
                 this._startRuntime(settings);
             },
         );
+        startHttpSession();
         this._startRuntime(settings);
     }
 
@@ -102,6 +104,7 @@ export default class CodexMeterExtension extends Extension {
         for (const { pending } of this._bankedResetConsumes.values()) {
             for (const cancellable of pending) cancellable.cancel();
         }
+        stopHttpSession();
         this._bankedResetConsumes.clear();
         this._bankedResetConsumes = null;
         this._usageNotificationStatesByPath = null;

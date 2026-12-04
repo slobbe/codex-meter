@@ -91,11 +91,13 @@ const hooks = registerHooks({
     },
 });
 let fetchJson;
+let startHttpSession;
+let stopHttpSession;
 let Gio;
 let GLib;
 let Soup;
 try {
-    ({ fetchJson } = await import(httpUrl));
+    ({ fetchJson, startHttpSession, stopHttpSession } = await import(httpUrl));
     ({ Gio, GLib, Soup } = await import(stubUrl));
 } finally {
     hooks.deregister();
@@ -159,6 +161,7 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
         }
 
         async send_async(...args) {
+            stream.bytesRead = 0;
             this.sendArgs = args;
             return send ? send(...args) : stream;
         }
@@ -172,6 +175,79 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
     setup?.({ Soup, GLib, message });
     return { fetchJson, sessions, message, stream, deadlines };
 }
+
+test("an enabled HTTP session serves 100 requests without being rebuilt or aborted", async () => {
+    const { sessions, deadlines } = createHttp();
+    startHttpSession();
+    try {
+        for (let index = 0; index < 100; index++) {
+            assert.deepEqual(await fetchJson(url, config), { ok: true });
+        }
+        assert.equal(sessions.length, 1);
+        assert.equal(sessions[0].abortCount, 0);
+        assert.equal(deadlines.size, 0);
+    } finally {
+        stopHttpSession();
+    }
+    assert.equal(sessions[0].abortCount, 1);
+});
+
+test("cancelling a shared request leaves other requests and the session usable", async () => {
+    let pendingTransfer;
+    const { sessions, deadlines } = createHttp({
+        send: (_message, _priority, transfer) => {
+            if (!pendingTransfer) {
+                pendingTransfer = transfer;
+                return new Promise((_resolve, reject) => {
+                    transfer.connect(() => reject(transfer.error));
+                });
+            }
+            let read = false;
+            const data = new TextEncoder().encode('{"ok":true}');
+            return {
+                async read_bytes_async() {
+                    const bytes = read ? new Uint8Array() : data;
+                    read = true;
+                    return { get_size: () => bytes.length, get_data: () => bytes };
+                },
+                async close_async() {},
+            };
+        },
+    });
+    startHttpSession();
+    try {
+        const cancellable = new Gio.Cancellable();
+        const cancelled = fetchJson(url, config, { cancellable });
+        const other = fetchJson(url, config);
+        cancellable.cancel();
+        await assert.rejects(cancelled, (error) => error === pendingTransfer.error);
+        assert.deepEqual(await other, { ok: true });
+        assert.deepEqual(await fetchJson(url, config), { ok: true });
+        assert.equal(sessions.length, 1);
+        assert.equal(sessions[0].abortCount, 0);
+        assert.equal(deadlines.size, 0);
+    } finally {
+        stopHttpSession();
+    }
+});
+
+test("HTTP session shutdown aborts the pool and re-enable uses a new session", async () => {
+    const { sessions } = createHttp();
+    startHttpSession();
+    const pending = fetchJson(url, config);
+    stopHttpSession();
+    assert.equal(sessions[0].abortCount, 1);
+    await pending;
+    startHttpSession();
+    try {
+        assert.deepEqual(await fetchJson(url, config), { ok: true });
+        assert.equal(sessions.length, 2);
+        assert.equal(sessions[1].abortCount, 0);
+    } finally {
+        stopHttpSession();
+    }
+    assert.equal(sessions[1].abortCount, 1);
+});
 
 test("fetchJson disables redirects and closes the request after parsing JSON", async () => {
     const { fetchJson, sessions, message, stream, deadlines } = createHttp();

@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- Reused API connections between requests to reduce connection setup overhead.
 - Reduced memory use when reading usage history and calculating predictions.
 - Reduced activity grid processing time for large usage histories.
 - Reduced background processing when the usage menu is closed.

@@ -1,7 +1,8 @@
 import Gio from "gi://Gio";
+import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import Soup from "gi://Soup";
-import { fetchJson } from "../src/io/http.js";
+import { fetchJson, startHttpSession, stopHttpSession } from "../src/io/http.js";
 
 const modules = [
     "../src/codex/banked-resets/api.js",
@@ -48,7 +49,12 @@ const limits = gzip(`{"data":"${"x".repeat(1024 * 1024)}"}`);
 const cancellable = new Gio.Cancellable();
 let redirected = false;
 let cancellationHandlerPending = false;
+const connections = new Map();
 server.add_handler(null, (_server, message, path) => {
+    if (path === "/cold" || path === "/pooled") {
+        if (!connections.has(path)) connections.set(path, new Set());
+        connections.get(path).add(message.get_remote_address().get_port());
+    }
     if (path === "/redirect") {
         message.set_redirect(307, "/target");
     } else {
@@ -104,6 +110,29 @@ try {
         throw new Error("Caller cancellation handler remained connected");
     }
     console.log("Passed local Soup redirect, decoded response limit, and cancellation checks.");
+    for (const path of ["cold", "pooled"]) {
+        if (path === "pooled") startHttpSession();
+        const start = GLib.get_monotonic_time();
+        for (let index = 0; index < 20; index++) {
+            if (!(await fetchJson(`${url}${path}`, config)).ok) {
+                throw new Error("Repeated request failed");
+            }
+        }
+        const elapsed = (GLib.get_monotonic_time() - start) / 1000;
+        const count = connections.get(`/${path}`).size;
+        const expected = path === "pooled" ? 1 : 20;
+        if (count !== expected)
+            throw new Error(`${path}: expected ${expected} connections, got ${count}`);
+        console.log(`${path}: 20 requests, ${count} TCP connections, ${elapsed.toFixed(2)} ms`);
+    }
+    await assertRequestFailure(
+        fetchJson(`${url}oversized`, config),
+        config.messages.responseTooLarge,
+    );
+    if (!(await fetchJson(`${url}small`, config)).ok) {
+        throw new Error("Shared session failed after an oversized response");
+    }
 } finally {
+    stopHttpSession();
     server.disconnect();
 }

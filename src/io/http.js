@@ -17,6 +17,18 @@ const READ_CHUNK_BYTES = 64 * 1024;
 
 Gio._promisify(Soup.Session.prototype, "send_async");
 
+let sharedSession = null;
+
+export function startHttpSession() {
+    sharedSession ??= new Soup.Session();
+}
+
+export function stopHttpSession() {
+    const session = sharedSession;
+    sharedSession = null;
+    session?.abort();
+}
+
 function formatErrorBody(text) {
     const normalized = text.trim().replace(/\s+/g, " ");
     if (normalized.length <= MAX_ERROR_BODY_LENGTH) {
@@ -71,7 +83,8 @@ async function readResponse(stream, cancellable) {
 }
 
 export async function fetchJson(url, config, options = {}) {
-    const session = new Soup.Session();
+    const session = sharedSession ?? new Soup.Session();
+    const ownsSession = session !== sharedSession;
     const callerCancellable = options.cancellable;
     const cancellable = new Gio.Cancellable();
     let deadlineId = 0;
@@ -84,6 +97,7 @@ export async function fetchJson(url, config, options = {}) {
     };
     let stream;
     let response;
+    let bodyComplete = false;
     try {
         const message = Soup.Message.new(options.method ?? "GET", url);
         message.add_flags(Soup.MessageFlags.NO_REDIRECT);
@@ -121,6 +135,7 @@ export async function fetchJson(url, config, options = {}) {
             }
             stream = await session.send_async(message, GLib.PRIORITY_DEFAULT, cancellable);
             data = await readResponse(stream, cancellable);
+            bodyComplete = data !== null;
         } catch (error) {
             if (!deadlineExpired && isCancellationError(error)) {
                 throw error;
@@ -168,13 +183,14 @@ export async function fetchJson(url, config, options = {}) {
     } finally {
         removeDeadline();
         if (cancellationId !== 0) callerCancellable.disconnect(cancellationId);
-        // Stop the transfer before closing a partially read body.
-        session.abort();
+        // Cancel only this transfer. Other requests can share the connection pool.
+        if (!bodyComplete) cancellable.cancel();
+        if (ownsSession) session.abort();
         if (stream) {
             try {
                 await stream.close_async(GLib.PRIORITY_DEFAULT, null);
             } catch (_error) {
-                // The session is already aborted. Do not replace the request result.
+                // Cleanup must not replace the request result.
             }
         }
     }

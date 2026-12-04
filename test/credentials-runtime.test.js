@@ -14,7 +14,9 @@ import {
 
 const extensionUrl = new URL("../src/extension.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
-    export const runtime = { monitors: [], indicators: [], events: [], panel: [] };
+    export const runtime = { monitors: [], indicators: [], events: [], panel: [], http: [] };
+    export function startHttpSession() { runtime.http.push('start'); }
+    export function stopHttpSession() { runtime.http.push('stop'); }
     export class Extension {
         gettext(message) { return message; }
         ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
@@ -129,6 +131,7 @@ const dependencies = new Set([
     "resource:///org/gnome/shell/ui/main.js",
     "resource:///org/gnome/shell/extensions/extension.js",
     "./background/monitor.js",
+    "./io/http.js",
     "./panel/indicator.js",
 ]);
 const hooks = registerHooks({
@@ -234,6 +237,7 @@ test("disable clears translation callbacks and enable restores them", (t) => {
         assert.equal(n_("hour", "hours", 1), "hour");
         assert.equal(n_("hour", "hours", 2), "hours");
     }
+    assert.deepEqual(runtime.http, ["start", "stop", "start", "stop"]);
 });
 
 for (const legacy of [true, false]) {
@@ -411,6 +415,7 @@ test("disable cancels consumes detached by path replacement", (t) => {
     disable();
     assert.equal(detached.cancel.mock.callCount(), 1);
     assert.equal(bankedResetConsumes.size, 0);
+    assert.deepEqual(runtime.http, ["start", "stop"]);
 });
 
 test("Shell can drop a pending alert without a credential switch", (t) => {
