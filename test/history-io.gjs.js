@@ -44,6 +44,31 @@ try {
 
     const firstText = JSON.stringify(first);
     const characterOffset = firstText.indexOf("é");
+    const Uint8ArrayConstructor = globalThis.Uint8Array;
+    let largestAllocation = 0;
+    GLib.file_set_contents(
+        path,
+        `${" ".repeat(64 * 1024 - characterOffset - 2)}\n${jsonl(first, second)}`,
+    );
+    try {
+        globalThis.Uint8Array = new Proxy(Uint8ArrayConstructor, {
+            construct(target, args) {
+                const bytes = Reflect.construct(target, args);
+                largestAllocation = Math.max(largestAllocation, bytes.byteLength);
+                return bytes;
+            },
+        });
+        assertEqual(
+            jsonl(...(await readHistory(path))),
+            jsonl(first, second),
+            "A small row lost UTF-8 data across a chunk boundary",
+        );
+        assertEqual(largestAllocation > 0, true, "The split row did not use a buffer");
+        assertEqual(largestAllocation < 64 * 1024, true, "A small row allocated a large buffer");
+    } finally {
+        globalThis.Uint8Array = Uint8ArrayConstructor;
+    }
+
     const padding = " ".repeat(64 * 1024 - characterOffset - 1);
     GLib.file_set_contents(
         path,
@@ -55,6 +80,28 @@ try {
         "Split UTF-8 data or an oversized row hid valid rows",
     );
     assertEqual(await readFile(path), jsonl(first, second), "Oversized row was not removed");
+
+    const maxRowBytes = 2 * 1024 * 1024;
+    const firstBytes = new TextEncoder().encode(firstText).length;
+    for (const extra of [0, 1]) {
+        for (const newline of ["\n", ""]) {
+            const row = " ".repeat(maxRowBytes - firstBytes + extra) + firstText;
+            GLib.file_set_contents(path, jsonl(second) + row + newline);
+            const expected = extra === 0 ? jsonl(second, first) : jsonl(second);
+            assertEqual(
+                jsonl(...(await readHistory(path))),
+                expected,
+                `History did not enforce the row byte limit (${extra}, ${JSON.stringify(newline)})`,
+            );
+            if (extra > 0 || !newline)
+                assertEqual(
+                    await readFile(path),
+                    expected,
+                    "Row limit recovery did not repair the file",
+                );
+        }
+    }
+    GLib.file_set_contents(path, jsonl(first, second));
 
     const append = Gio.File.prototype.append_to_async;
     const newFromBytes = GLib.Bytes.new_from_bytes;

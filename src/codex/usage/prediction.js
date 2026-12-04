@@ -6,7 +6,6 @@
 /** @typedef {import("../../../types/index.js").WindowPrediction} WindowPrediction */
 /** @typedef {import("../../../types/index.js").UsagePrediction} UsagePrediction */
 /** @typedef {UsageQuota & {limitWindowSeconds: number, resetAfterSeconds: number, resetAt: number}} PredictionReadyQuota */
-/** @typedef {{timestamp: number, usedPercent: number}} HistoryEntrySlice */
 
 /**
  * @param {HistoryEntry[]} history
@@ -28,6 +27,7 @@ export function predict(history, snapshot) {
  * @param {HistoryEntry[]} history
  * @param {UsageSnapshot} snapshot
  * @param {UsageQuota} quota
+ * @returns {WindowPrediction}
  */
 function predictQuota(history, snapshot, quota) {
     if (!hasPredictionMetadata(quota)) {
@@ -35,31 +35,63 @@ function predictQuota(history, snapshot, quota) {
     }
 
     const startedAt = snapshot.fetchedAt - (quota.limitWindowSeconds - quota.resetAfterSeconds);
-    const historyWithSnapshot = [
-        ...history,
-        {
-            timestamp: new Date(snapshot.fetchedAt * 1000).toISOString(),
-            quotas: [{ id: quota.id, usedPercent: quota.usedPercent }],
-        },
-    ];
+    let oldestAt = Infinity;
+    let oldestUsed = 0;
+    let latestAt = -Infinity;
+    let latestUsed = 0;
+    let count = 0;
 
-    const quotaHistory = historyWithSnapshot
-        .map((entry) => {
-            const quotaEntry = entry.quotas.find((item) => item.id === quota.id);
+    /** @param {number} timestamp @param {number | undefined} usedPercent */
+    function addSample(timestamp, usedPercent) {
+        if (
+            !Number.isFinite(usedPercent) ||
+            !(timestamp >= startedAt && timestamp <= snapshot.fetchedAt)
+        )
+            return;
+        // Match a stable sort: keep the first oldest sample and the last newest sample.
+        if (timestamp < oldestAt) {
+            oldestAt = timestamp;
+            oldestUsed = Number(usedPercent);
+        }
+        if (timestamp >= latestAt) {
+            latestAt = timestamp;
+            latestUsed = Number(usedPercent);
+        }
+        count++;
+    }
 
-            return {
-                timestamp: new Date(entry.timestamp).getTime() / 1000,
-                usedPercent: quotaEntry?.usedPercent,
-            };
-        })
-        .filter((entry) => Number.isFinite(entry.usedPercent))
-        .map((entry) => ({
-            timestamp: entry.timestamp,
-            usedPercent: Number(entry.usedPercent),
-        }))
-        .filter((entry) => entry.timestamp >= startedAt && entry.timestamp <= snapshot.fetchedAt);
+    for (const entry of history) {
+        addSample(
+            Date.parse(entry.timestamp) / 1000,
+            entry.quotas.find((item) => item.id === quota.id)?.usedPercent,
+        );
+    }
+    addSample(new Date(snapshot.fetchedAt * 1000).getTime() / 1000, quota.usedPercent);
 
-    return predictWindow(quotaHistory, startedAt, quota.resetAt);
+    if (count === 0) return unknownPrediction();
+    if (oldestUsed > 0 && oldestAt > startedAt) {
+        oldestAt = startedAt;
+        oldestUsed = 0;
+        count++;
+    }
+    if (count < 2) return unknownPrediction();
+
+    if (latestUsed >= 100) {
+        return { estimatedLimitAt: null, trend: "limit reached" };
+    }
+    if (latestUsed <= oldestUsed) {
+        return { estimatedLimitAt: null, trend: "safe" };
+    }
+
+    const secondsPerPercent = (latestAt - oldestAt) / (latestUsed - oldestUsed);
+    const limitAt = latestAt + (100 - latestUsed) * secondsPerPercent;
+    if (!Number.isFinite(limitAt)) {
+        return { estimatedLimitAt: null, trend: "safe" };
+    }
+    return {
+        estimatedLimitAt: limitAt,
+        trend: limitAt < quota.resetAt ? "unsafe" : "safe",
+    };
 }
 
 /**
@@ -80,69 +112,5 @@ function unknownPrediction() {
     return {
         estimatedLimitAt: null,
         trend: "unknown",
-    };
-}
-
-/**
- * @param {HistoryEntrySlice[]} windowHistory
- * @param {number} windowStartedAt
- * @param {number} resetAt
- * @returns {WindowPrediction}
- */
-function predictWindow(windowHistory, windowStartedAt, resetAt) {
-    if (windowHistory.length < 1) {
-        return {
-            estimatedLimitAt: null,
-            trend: "unknown",
-        };
-    }
-
-    const history = windowHistory.toSorted((a, b) => a.timestamp - b.timestamp);
-
-    if (history[0].usedPercent > 0 && history[0].timestamp > windowStartedAt) {
-        history.unshift({
-            timestamp: windowStartedAt,
-            usedPercent: 0,
-        });
-    }
-
-    if (history.length < 2) {
-        return {
-            estimatedLimitAt: null,
-            trend: "unknown",
-        };
-    }
-
-    const oldest = history[0];
-    const latest = history[history.length - 1];
-
-    if (latest.usedPercent >= 100) {
-        return {
-            estimatedLimitAt: null,
-            trend: "limit reached",
-        };
-    }
-
-    if (latest.usedPercent <= oldest.usedPercent) {
-        return {
-            estimatedLimitAt: null,
-            trend: "safe",
-        };
-    }
-
-    const secondsPerPercent =
-        (latest.timestamp - oldest.timestamp) / (latest.usedPercent - oldest.usedPercent);
-    const limitAt = latest.timestamp + (100 - latest.usedPercent) * secondsPerPercent;
-
-    if (!Number.isFinite(limitAt)) {
-        return {
-            estimatedLimitAt: null,
-            trend: "safe",
-        };
-    }
-
-    return {
-        estimatedLimitAt: limitAt,
-        trend: limitAt < resetAt ? "unsafe" : "safe",
     };
 }

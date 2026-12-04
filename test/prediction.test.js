@@ -213,6 +213,31 @@ test("preserves equal-timestamp order and prefers the snapshot at the latest tim
     });
 });
 
+test("uses valid history endpoints when the snapshot has no finite usage value", () => {
+    const history = [
+        {
+            timestamp: new Date((fetchedAt - 600) * 1000).toISOString(),
+            quotas: [{ id: "session", usedPercent: 12 }],
+        },
+        {
+            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
+            quotas: [{ id: "session", usedPercent: 4 }],
+        },
+        { timestamp: "invalid", quotas: [{ id: "session", usedPercent: 100 }] },
+        {
+            timestamp: new Date((fetchedAt - 300) * 1000).toISOString(),
+            quotas: [{ id: "weekly", usedPercent: 100 }],
+        },
+    ];
+    for (const usedPercent of [NaN, Infinity, undefined]) {
+        const snapshot = createSnapshot({ session: { usedPercent } });
+        assert.deepEqual(predict(history, snapshot).quotas.session, {
+            estimatedLimitAt: fetchedAt + 12_600,
+            trend: "unsafe",
+        });
+    }
+});
+
 test("uses the current snapshot when persisted history is stale", () => {
     const snapshot = createSnapshot({
         session: {

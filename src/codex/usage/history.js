@@ -58,7 +58,17 @@ export async function readHistory(path = HISTORY_PATH, cancellable = null, repai
                             needsRewrite = true;
                         } else {
                             // Keep bytes until the newline so a chunk boundary cannot split a UTF-8 character.
-                            partialRow ??= new Uint8Array(MAX_HISTORY_ROW_BYTES);
+                            const required = partialLength + part.length;
+                            if (!partialRow || required > partialRow.length) {
+                                const capacity = Math.min(
+                                    MAX_HISTORY_ROW_BYTES,
+                                    Math.max(1024, required, (partialRow?.length ?? 0) * 2),
+                                );
+                                const grown = new Uint8Array(capacity);
+                                if (partialLength > 0)
+                                    grown.set(partialRow.subarray(0, partialLength));
+                                partialRow = grown;
+                            }
                             partialRow.set(part, partialLength);
                             partialLength += part.length;
                         }
