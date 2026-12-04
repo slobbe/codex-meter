@@ -22,6 +22,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Displayed link text without Markdown syntax or URLs in “What’s New”.
 - Fixed activity grid arrow-key navigation in right-to-left layouts.
 - Fixed usage baseline markers in right-to-left layouts.
 - Fixed wrapped pace text to stay left-aligned.

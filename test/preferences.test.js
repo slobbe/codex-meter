@@ -74,6 +74,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 
     export const dialogs = [];
     export const aboutWindows = [];
+
     export const fileMonitors = new Map();
     class FileMonitor extends Widget {
         cancel() { this.cancelled = true; }
@@ -1344,16 +1345,19 @@ test("preferences add the native page before the cache or changelog reads finish
         ["Cached window (minutes)"],
     );
 
-    changelog.resolve("## v0.13.0\n\n### Added\n\n- Latest feature.");
+    changelog.resolve(
+        "## v0.14.0\n\n### Added\n\n- Thanks to [falbue](https://github.com/falbue).",
+    );
     await pending;
     assert.deepEqual(window.children, [page]);
     aboutLink.emit("activate-link");
     const about = aboutWindows.at(-1);
-    assert.equal(about.release_notes_version, "0.13.0");
+    assert.equal(about.release_notes_version, "0.14.0");
     assert.equal(
         about.release_notes,
-        "<p><em>Added</em></p>\n<ul>\n<li>Latest feature.</li>\n</ul>",
+        "<p><em>Added</em></p>\n<ul>\n<li>Thanks to falbue.</li>\n</ul>",
     );
+    assert.equal(about.links, undefined);
     assert.equal(window.close(), false);
     assert.equal(settings.signals.size, 0);
 });

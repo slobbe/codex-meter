@@ -140,7 +140,7 @@ function formatText(text, codeTag, depth = 0) {
         if (link && /^(?:https?:\/\/|mailto:)/i.test(link[2])) {
             const label = formatText(link[1], codeTag, depth + 1);
             const url = escapeMarkup(link[2]);
-            markup += codeTag === "tt" ? `<a href="${url}">${label}</a>` : `${label} (${url})`;
+            markup += codeTag === "tt" ? `<a href="${url}">${label}</a>` : label;
             index += link[0].length;
             continue;
         }

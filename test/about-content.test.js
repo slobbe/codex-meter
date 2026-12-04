@@ -106,15 +106,19 @@ test("About descriptions support headings, lists, quotes and fenced code", () =>
     assert.equal(formatDescription("```\nunclosed code"), "<tt>unclosed code</tt>");
 });
 
-test("shared Markdown parsing keeps release-note output within AppStream's subset", () => {
+test("release notes use AppStream markup and show only link labels", () => {
     const notes = parseReleaseNotes(
         "## v0.13.0\n\n# Features\n\n1. **Bold** and _italic_\n2. [Docs](https://example.com)\n\n> Quote\n\n```\n**literal** & <code>\n```",
     );
     assert.equal(
         notes.markup,
-        "<p><em>Features</em></p>\n<ol>\n<li><em>Bold</em> and <em>italic</em></li>\n<li>Docs (https://example.com)</li>\n</ol>\n<p><em>Quote</em></p>\n<p><code>**literal** &amp; &lt;code&gt;</code></p>",
+        "<p><em>Features</em></p>\n<ol>\n<li><em>Bold</em> and <em>italic</em></li>\n<li>Docs</li>\n</ol>\n<p><em>Quote</em></p>\n<p><code>**literal** &amp; &lt;code&gt;</code></p>",
     );
     assert.ok(!/<(?:b|i|s|tt|a)(?:\s|>)/.test(notes.markup));
+    assert.equal(
+        parseReleaseNotes("## v0.14.0\n- Thanks to [falbue](https://github.com/falbue).").markup,
+        "<ul>\n<li>Thanks to falbue.</li>\n</ul>",
+    );
 });
 
 test("About release notes support the current project changelog", () => {
