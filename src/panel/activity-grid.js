@@ -172,13 +172,12 @@ export class ActivityGrid {
 
         let column = this._column;
         let row = this._row;
-        const step = this._grid.text_direction === Clutter.TextDirection.RTL ? -1 : 1;
         switch (event.get_key_symbol()) {
             case Clutter.KEY_Left:
-                column -= step;
+                column--;
                 break;
             case Clutter.KEY_Right:
-                column += step;
+                column++;
                 break;
             case Clutter.KEY_Up:
                 row--;

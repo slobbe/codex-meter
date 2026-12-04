@@ -321,20 +321,23 @@ test("shows activity details on hover or with arrow keys from one focus stop", a
         assert.ok(item.accessible_name.endsWith(selected.accessible_name));
         assert.ok(selected.pseudoClasses.has("selected"));
     };
-    item.emit("key-focus-in");
-    assertSelected(cell);
-    for (const key of ["Up", "Left", "Tab", "Escape", "Return"]) {
-        assert.equal(press(key), false, `${key} must reach the menu`);
+    for (const direction of ["ltr", "rtl"]) {
+        grid.text_direction = direction;
+        item.emit("key-focus-in");
+        assertSelected(cell);
+        for (const key of ["Up", "Left", "Tab", "Escape", "Return"]) {
+            assert.equal(press(key), false, `${key} must reach the menu in ${direction}`);
+        }
+        assert.equal(press("Right", 1), false, "modified arrows must reach the menu");
+        assert.equal(press("Right"), true);
+        assert.equal(cell.pseudoClasses.has("selected"), false);
+        assertSelected(next);
+        assert.equal(press("Down"), true);
+        assertSelected(below);
+        assert.equal(press("Up"), true);
+        assert.equal(press("Left"), true);
+        assertSelected(cell);
     }
-    assert.equal(press("Right", 1), false, "modified arrows must reach the menu");
-    assert.equal(press("Right"), true);
-    assert.equal(cell.pseudoClasses.has("selected"), false);
-    assertSelected(next);
-    assert.equal(press("Down"), true);
-    assertSelected(below);
-    assert.equal(press("Up"), true);
-    assert.equal(press("Left"), true);
-    assertSelected(cell);
     item.emit("key-focus-out");
     assert.equal(tooltip.visible, false);
     assert.equal(cell.pseudoClasses.has("selected"), false);
