@@ -127,7 +127,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
     _connectSignals() {
         this._menuOpenChangedId = this.menu.connect("open-state-changed", (_menu, isOpen) => {
             if (isOpen) {
-                this._syncBankedResets();
+                this._syncMenu();
                 this._queueMenuBarSync();
                 void this._monitor.refreshOnMenuOpen();
             }
@@ -251,6 +251,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
     }
 
     _syncMenu() {
+        if (!this.menu.isOpen) return;
         const { snapshot, prediction, history, errorMessage, cachedFailureMessage } =
             this._monitor.state;
         const viewModel = createMenuViewModel(

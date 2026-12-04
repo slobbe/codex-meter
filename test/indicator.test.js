@@ -41,7 +41,11 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         panelViewModelCalls.push(args);
         return args[1].panel;
     };
-    export const createMenuViewModel = (_settings, snapshot) => snapshot.menu;
+    export const menuViewModelCalls = [];
+    export const createMenuViewModel = (...args) => {
+        menuViewModelCalls.push(args);
+        return args[1].menu;
+    };
     export const confirmations = [];
     export class CodexMeterPopupMenu {
         constructor({ onRefresh }) { this.onRefresh = onRefresh; }
@@ -91,6 +95,7 @@ const { Cancellable } = await import(stubUrl);
 function createIndicator() {
     const indicator = Object.create(CodexMeterIndicator.prototype);
     indicator._settings = { topPanelIndicatorIcon: "text" };
+    indicator.menu = { isOpen: true };
     indicator._uiCancellable = new Cancellable();
     indicator._monitor = {
         state: { snapshot: {} },
@@ -304,13 +309,30 @@ test("circular bars surround any selected logo or CX text and restore it on fall
     }
 });
 
-test("main menu opening syncs cached reset rows before requesting fresh inventory", async () => {
+test("closed menu updates do not build a view model or update popup actors", async () => {
+    const { menuViewModelCalls } = await import(stubUrl);
+    const indicator = createIndicator();
+    indicator.menu.isOpen = false;
+    const previousCalls = menuViewModelCalls.length;
+    // There are no popup actors in this fixture. Any actor update also fails the test.
+    for (let index = 0; index < 100; index++) indicator._syncMenu();
+    assert.equal(menuViewModelCalls.length, previousCalls);
+});
+
+test("main menu opening syncs current usage and cached resets before requesting fresh inventory", async () => {
     const indicator = createIndicator();
     let openChanged;
     let refreshCount = 0;
     let syncCount = 0;
     const visibleInventories = [];
+    const visibleUsage = [];
+    indicator._monitor.state.snapshot.menu = { usageItems: [{ id: "initial" }] };
     indicator._popupMenu = {
+        headerItem: { planLabel: {} },
+        setStatus() {},
+        setTrend() {},
+        setRefreshLabel() {},
+        setUsageItems: (items) => visibleUsage.push(items),
         setBankedResets: ({ snapshot }) => visibleInventories.push(snapshot),
     };
     const cached = { credits: [{ id: "cached" }] };
@@ -325,14 +347,15 @@ test("main menu opening syncs cached reset rows before requesting fresh inventor
             openChanged = callback;
             return 1;
         },
+        isOpen: false,
         open() {
+            this.isOpen = true;
             const result = openChanged(this, true);
             assert.equal(result, undefined, "opening must not return a refresh promise");
-            this.isOpen = true;
         },
         close() {
-            openChanged(this, false);
             this.isOpen = false;
+            openChanged(this, false);
         },
     };
     indicator._settings.connect = () => 2;
@@ -352,7 +375,12 @@ test("main menu opening syncs cached reset rows before requesting fresh inventor
     assert.equal(refreshCount, 1, "closing must not refresh inventory");
     assert.equal(syncCount, 1);
     assert.deepEqual(visibleInventories, [cached]);
+    assert.deepEqual(visibleUsage, [[{ id: "initial" }]]);
+    indicator._monitor.state.snapshot.menu = { usageItems: [{ id: "latest" }] };
+    indicator._syncMenu();
+    assert.equal(visibleUsage.length, 1, "closed updates must not touch usage actors");
     indicator.menu.open();
+    assert.deepEqual(visibleUsage, [[{ id: "initial" }], [{ id: "latest" }]]);
     assert.equal(refreshCount, 2, "each main menu opening requests one refresh");
     assert.equal(syncCount, 2);
     finishRefresh();
