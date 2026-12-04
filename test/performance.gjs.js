@@ -1,0 +1,57 @@
+import GLib from "gi://GLib";
+
+import { predict } from "../src/codex/usage/prediction.js";
+import { createActivityGridViewModel } from "../src/panel/activity-grid-model.js";
+
+// Synthetic data only. Run with: gjs -m test/performance.gjs.js
+const now = new Date(2026, 10, 22, 14).getTime() / 1000;
+const week = 7 * 24 * 60 * 60;
+const history = Array.from({ length: 25_000 }, (_, index) => {
+    const timestamp = now - (25_000 - index) * 100;
+    return {
+        timestamp: new Date(timestamp * 1000).toISOString(),
+        quotas: [
+            { id: "session", usedPercent: (index % 180) / 2 },
+            { id: "weekly", usedPercent: (index % 6048) / 64 },
+        ],
+    };
+});
+const snapshot = {
+    fetchedAt: now,
+    quotas: [
+        {
+            id: "session",
+            usedPercent: 80,
+            limitWindowSeconds: 18_000,
+            resetAfterSeconds: 9_000,
+            resetAt: now + 9_000,
+        },
+        {
+            id: "weekly",
+            usedPercent: 70,
+            limitWindowSeconds: week,
+            resetAfterSeconds: week / 2,
+            resetAt: now + week / 2,
+        },
+    ],
+};
+
+function measure(label, operation) {
+    const expected = JSON.stringify(operation());
+    for (let index = 0; index < 5; index++) operation();
+    const timings = [];
+    for (let index = 0; index < 21; index++) {
+        const start = GLib.get_monotonic_time();
+        const result = operation();
+        timings.push((GLib.get_monotonic_time() - start) / 1000);
+        if (JSON.stringify(result) !== expected) throw new Error(`${label}: unstable output`);
+    }
+    timings.sort((left, right) => left - right);
+    print(`${label}: ${timings[10].toFixed(3)} ms median (25,000 rows, 21 runs)`);
+    print(
+        `${label} output: ${GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, expected, -1)}`,
+    );
+}
+
+measure("Activity grid", () => createActivityGridViewModel(snapshot, history, now));
+measure("Prediction", () => predict(history, snapshot));

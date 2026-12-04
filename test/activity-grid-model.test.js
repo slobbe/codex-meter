@@ -120,6 +120,22 @@ test("leaves resets and long flat gaps unknown", () => {
     assert.deepEqual(grid.days.at(-2).cells, ["unknown", "unknown", "high", "low"]);
 });
 
+test("keeps exact block boundaries after skipped intervals with unordered duplicate samples", () => {
+    const history = [
+        entry(time(20, 12), 15),
+        entry(time(21, 0), 8),
+        entry(time(20, 0), 10),
+        entry(time(20, 18), 2),
+        entry(time(20, 6), 10),
+        entry(time(20, 12), 16),
+    ];
+    const grid = createActivityGridViewModel(null, history, now);
+
+    assert.deepEqual(grid.days.at(-3).cells, ["unknown", "high", "unknown", "high"]);
+    assert.deepEqual(grid.days.at(-2).cells, ["unknown", "unknown", "unknown", "unknown"]);
+    assert.equal(grid.summary, "6-hour blocks: 2 active, 0 with no activity, 109 with no data.");
+});
+
 test("uses an unchanged refresh only when it closes a recent interval", () => {
     const snapshot = { fetchedAt: time(22, 8, 30), quotas: [{ id: "weekly", usedPercent: 10 }] };
     const recent = [entry(time(22, 8), 10)];

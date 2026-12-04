@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- Reduced activity grid processing time for large usage histories.
 - Renamed the credentials file button to “Choose File…”.
 
 ### Fixed

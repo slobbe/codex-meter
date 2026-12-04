@@ -65,6 +65,7 @@ export function createActivityGridViewModel(
         snapshot,
         weeklyQuota,
     );
+    let blockIndex = 0;
     for (let index = 1; index < samples.length; index += 1) {
         const previous = samples[index - 1];
         const current = samples[index];
@@ -77,7 +78,14 @@ export function createActivityGridViewModel(
         if (delta < 0 || reset || duration > WEEK_SECONDS) continue;
         if (delta === 0 && duration > MAX_EMPTY_GAP_SECONDS) continue;
 
-        for (const block of blocks) {
+        while (blockIndex < blocks.length && blocks[blockIndex].end <= previous.timestamp)
+            blockIndex += 1;
+        for (
+            let overlapIndex = blockIndex;
+            overlapIndex < blocks.length && blocks[overlapIndex].start < current.timestamp;
+            overlapIndex += 1
+        ) {
+            const block = blocks[overlapIndex];
             const overlap =
                 Math.min(current.timestamp, block.end) - Math.max(previous.timestamp, block.start);
             if (overlap > 0) block.value = (block.value ?? 0) + delta * (overlap / duration);
