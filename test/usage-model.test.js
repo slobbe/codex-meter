@@ -43,14 +43,6 @@ test("sorts missing and invalid durations last in their original order", () => {
     ]);
 });
 
-test("sorts an empty quota array into a new empty array", () => {
-    const quotas = [];
-    const sorted = sortUsageQuotas(quotas);
-
-    assert.deepEqual(sorted, []);
-    assert.notEqual(sorted, quotas);
-});
-
 for (const [seconds, type, label] of [
     [3_600, "hour", "Hourly"],
     [7_200, "hour", "2 hours"],

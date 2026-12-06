@@ -98,25 +98,6 @@ function themeFixture(t, searchPath) {
     return theme;
 }
 
-test("preferences open synchronously while the changelog read is pending", async (t) => {
-    const read = Promise.withResolvers();
-    const { prefs, window } = fixture();
-    t.mock.method(changelog, "read", () => {
-        assert.equal(window.pages.length, 1);
-        return read.promise;
-    });
-
-    assert.equal(prefs.fillPreferencesWindow(window), undefined);
-    const [page] = window.pages;
-    assert.equal(page.settings, prefs.settings);
-    assert.equal(page.getReleaseNotes(), null);
-
-    read.resolve("## v0.13.0\n- Latest feature.");
-    await setImmediate();
-
-    assert.equal(page.getReleaseNotes().version, "0.13.0");
-});
-
 test("preferences setup errors throw synchronously", (t) => {
     const { prefs, window } = fixture();
     const error = new Error("Settings unavailable");

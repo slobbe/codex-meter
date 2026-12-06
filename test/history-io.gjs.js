@@ -1,6 +1,6 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
-import { appendHistoryRow, readHistory } from "../src/codex/usage/history.js";
+import { appendHistoryRow, MAX_HISTORY_ENTRIES, readHistory } from "../src/codex/usage/history.js";
 import { readFile } from "../src/io/files.js";
 
 const directory = GLib.dir_make_tmp("codex-meter-history-io-XXXXXX");
@@ -15,6 +15,49 @@ function assertEqual(actual, expected, message) {
 }
 
 try {
+    assertEqual((await readHistory(path)).length, 0, "Missing history is not empty");
+    assertEqual(file.query_exists(null), false, "Reading missing history created a file");
+
+    const now = Date.parse(first.timestamp);
+    const daysAgo = (days) => new Date(now - days * 86_400_000).toISOString();
+    const latest = {
+        timestamp: first.timestamp,
+        quotas: [
+            { id: "session", usedPercent: 11, used: 110 },
+            { id: "weekly", usedPercent: 56 },
+        ],
+    };
+    const earlier = { ...latest, timestamp: new Date(now - 60_000).toISOString() };
+    await appendHistoryRow(earlier, path);
+    await appendHistoryRow(latest, path);
+    assertEqual(
+        jsonl(...(await readHistory(path))),
+        jsonl(earlier, latest),
+        "Fresh history did not retain equal usage at distinct timestamps and raw quota usage",
+    );
+
+    const expired = { ...latest, timestamp: daysAgo(31) };
+    const retained = [{ ...latest, timestamp: daysAgo(29) }, latest];
+    GLib.file_set_contents(path, jsonl(expired, ...retained));
+    assertEqual(jsonl(...(await readHistory(path))), jsonl(...retained), "Read kept expired rows");
+    assertEqual(await readFile(path), jsonl(...retained), "Expired rows remained on disk");
+
+    GLib.file_set_contents(path, jsonl(expired));
+    assertEqual((await readHistory(path)).length, 0, "Fully expired history is not empty");
+    assertEqual(await readFile(path), "\n", "Fully expired history remained on disk");
+
+    const rows = Array.from({ length: 2 * MAX_HISTORY_ENTRIES + 7 }, (_, usedPercent) => ({
+        timestamp: earlier.timestamp,
+        quotas: [{ id: "session", usedPercent }],
+    }));
+    GLib.file_set_contents(path, jsonl(latest, ...rows));
+    await readHistory(path);
+    assertEqual(
+        await readFile(path),
+        jsonl(...rows.slice(1 - MAX_HISTORY_ENTRIES), latest),
+        "Read did not retain only the newest rows on disk",
+    );
+
     for (const { tail, expected } of [
         { tail: JSON.stringify(second), expected: jsonl(first, second) },
         { tail: '{"timestamp":', expected: jsonl(first) },
@@ -148,7 +191,7 @@ try {
         Gio.File.prototype.read_async = open;
     }
     assertEqual(await readFile(path), jsonl(first, second, first), "Read failure changed the file");
-    console.log("Passed JSONL recovery, short-write, and read error checks.");
+    console.log("Passed JSONL storage, compaction, recovery, short-write, and read error checks.");
 } finally {
     if (file.query_exists(null)) file.delete(null);
     Gio.File.new_for_path(directory).delete(null);

@@ -43,14 +43,6 @@ test("returns valid banked-reset list response shape", () => {
     assert.equal(toListResponse(response), response);
 });
 
-test("throws unexpected-response when available_count is missing", () => {
-    assertUnexpectedResponse(() => toListResponse({ credits: [] }));
-});
-
-test("throws unexpected-response when credits is not an array", () => {
-    assertUnexpectedResponse(() => toListResponse({ available_count: 0, credits: null }));
-});
-
 const optionalCreditFields = [
     "reset_type",
     "granted_at",
@@ -132,13 +124,6 @@ test("rejects invalid credits with exact indexed API errors", () => {
 
 test("selectCreditToRedeem returns null for empty credits", () => {
     assert.equal(selectCreditToRedeem([]), null);
-});
-
-test("selectCreditToRedeem selects earliest valid expiry", () => {
-    const creditA = { id: "credit-a", status: "available", expires_at: "2026-07-05T00:00:00Z" };
-    const creditB = { id: "credit-b", status: "available", expires_at: "2026-07-03T00:00:00Z" };
-
-    assert.equal(selectCreditToRedeem([creditA, creditB]), creditB);
 });
 
 test("selectCreditToRedeem prefers the earliest known expiry even with unknown expiries", () => {

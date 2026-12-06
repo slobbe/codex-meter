@@ -19,7 +19,7 @@
         "check": "tsc && npm run format:check",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "test": "node --test 'test/!(history-storage|gjs-smoke).test.js'"
+        "test": "node --test 'test/!(gjs-smoke).test.js'"
     },
     "devDependencies": {
         "prettier": "^3.9.6",

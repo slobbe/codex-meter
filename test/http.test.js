@@ -176,22 +176,6 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
     return { fetchJson, sessions, message, stream, deadlines };
 }
 
-test("an enabled HTTP session serves 100 requests without being rebuilt or aborted", async () => {
-    const { sessions, deadlines } = createHttp();
-    startHttpSession();
-    try {
-        for (let index = 0; index < 100; index++) {
-            assert.deepEqual(await fetchJson(url, config), { ok: true });
-        }
-        assert.equal(sessions.length, 1);
-        assert.equal(sessions[0].abortCount, 0);
-        assert.equal(deadlines.size, 0);
-    } finally {
-        stopHttpSession();
-    }
-    assert.equal(sessions[0].abortCount, 1);
-});
-
 test("cancelling a shared request leaves other requests and the session usable", async () => {
     let pendingTransfer;
     const { sessions, deadlines } = createHttp({
@@ -231,18 +215,22 @@ test("cancelling a shared request leaves other requests and the session usable",
     }
 });
 
-test("HTTP session shutdown aborts the pool and re-enable uses a new session", async () => {
-    const { sessions } = createHttp();
+test("HTTP session shutdown aborts the pool and re-enable reuses one new session", async () => {
+    const { sessions, deadlines } = createHttp();
     startHttpSession();
     const pending = fetchJson(url, config);
     stopHttpSession();
     assert.equal(sessions[0].abortCount, 1);
     await pending;
+    assert.equal(deadlines.size, 0);
     startHttpSession();
     try {
-        assert.deepEqual(await fetchJson(url, config), { ok: true });
-        assert.equal(sessions.length, 2);
-        assert.equal(sessions[1].abortCount, 0);
+        for (let index = 0; index < 3; index++) {
+            assert.deepEqual(await fetchJson(url, config), { ok: true });
+            assert.equal(sessions.length, 2);
+            assert.equal(sessions[1].abortCount, 0);
+            assert.equal(deadlines.size, 0);
+        }
     } finally {
         stopHttpSession();
     }

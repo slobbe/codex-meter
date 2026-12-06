@@ -672,14 +672,6 @@ for (const action of ["close", "reset", "browse", "external change"]) {
     }
 }
 
-test("appearance dropdowns select their first option by default", () => {
-    const page = createPreferencesPage(settingsFixture(), metadata, windowFixture());
-    assert.deepEqual(
-        page.children[0].children.map((row) => row.selected),
-        [0, 0, 0],
-    );
-});
-
 test("percentage meaning dropdown reads, writes, and tracks both meanings in order", () => {
     const meanings = ["left", "used"];
     for (const [index, meaning] of meanings.entries()) {
@@ -1314,27 +1306,35 @@ test("preferences add the native page before the cache or changelog reads finish
     const snapshot = Promise.withResolvers();
     const changelog = Promise.withResolvers();
     const readSnapshot = t.mock.method(cache, "read", () => snapshot.promise);
-    t.mock.method(cache, "readChangelog", () => changelog.promise);
     const prefs = new CodexMeterPreferences();
     t.mock.method(prefs, "gettext", (message) => {
         if (message === "Added") return "Добавлено";
         if (message === "Latest feature.") return "Последняя функция.";
         return message;
     });
-    const settings = settingsFixture();
+    const settings = settingsFixture({ [SETTINGS_PERCENT_DISPLAY_MODE]: "used" });
     prefs.getSettings = () => settings;
     prefs.metadata = metadata;
     const window = windowFixture();
+    t.mock.method(cache, "readChangelog", () => {
+        assert.equal(window.children.length, 1);
+        return changelog.promise;
+    });
 
-    const pending = prefs.fillPreferencesWindow(window);
+    assert.equal(prefs.fillPreferencesWindow(window), undefined);
     assert.equal(window.children.length, 1);
     const [page] = window.children;
     assert.ok(page instanceof toolkit.PreferencesPage);
     assert.equal(page.title, "Codex Meter");
+    assert.equal(page.children[0].children[0].selected, 1);
     const row = page.children[2].children[2];
     const [version, aboutLink] = page.children.at(-1).children[0].children;
     assert.deepEqual(row.children, []);
     assert.equal(version.label, "Codex Meter test");
+    aboutLink.emit("activate-link");
+    const pendingAbout = aboutWindows.at(-1);
+    assert.equal(pendingAbout.transient_for, window);
+    assert.equal(pendingAbout.release_notes, undefined);
 
     await new Promise(setImmediate);
     assert.equal(readSnapshot.mock.callCount(), 1);
@@ -1348,7 +1348,7 @@ test("preferences add the native page before the cache or changelog reads finish
     changelog.resolve(
         "## v0.14.0\n\n### Added\n\n- Thanks to [falbue](https://github.com/falbue).",
     );
-    await pending;
+    await new Promise(setImmediate);
     assert.deepEqual(window.children, [page]);
     aboutLink.emit("activate-link");
     const about = aboutWindows.at(-1);
