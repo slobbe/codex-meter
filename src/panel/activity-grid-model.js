@@ -22,7 +22,7 @@ const MAX_EMPTY_GAP_SECONDS = 60 * 60;
 
 /**
  * @param {UsageSnapshot | null} snapshot
- * @param {HistoryEntry[]} history
+ * @param {Iterable<HistoryEntry>} history
  * @param {number} nowSeconds
  * @returns {{visible: boolean, title: string, summary: string, days: {label: string, dateLabel: string, cells: ActivityCell[]}[]}}
  */
@@ -135,7 +135,7 @@ export function createActivityGridViewModel(
 }
 
 /**
- * @param {HistoryEntry[]} history
+ * @param {Iterable<HistoryEntry>} history
  * @param {string} quotaId
  * @param {number} nowSeconds
  * @param {UsageSnapshot | null} snapshot

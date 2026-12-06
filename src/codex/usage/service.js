@@ -127,7 +127,15 @@ export class UsageService {
             credentials ??= await getCodexCredentials(cancellable, this.credentialsPath);
             const history = await this.#loadHistory(credentials, cancellable);
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-            return history.rows.slice(history.first);
+            const { rows, first } = history;
+            const end = rows.length;
+            // Publish a fixed range without copying it. Appends only extend the array;
+            // compaction and out-of-order inserts replace it before changing the range.
+            return {
+                *[Symbol.iterator]() {
+                    for (let index = first; index < end; index++) yield rows[index];
+                },
+            };
         } catch (error) {
             if (isCancellationError(error)) throw error;
             return [];
@@ -276,7 +284,7 @@ export class UsageService {
         }
         const history = await this.#loadHistory(credentials, cancellable);
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-        return predict(history.rows.slice(history.first), currentSnapshot);
+        return predict(history.rows, currentSnapshot, history.first);
     }
 }
 

@@ -203,8 +203,12 @@ test("usage and banner rows stay vertical without the removed St property", () =
 test("shows activity details on hover or with arrow keys from one focus stop", async () => {
     const { runIdle, uiGroup } = await import(stubUrl);
     const menu = new CodexMeterPopupMenu({});
-    const tooltip = uiGroup.children.at(-1);
     assert.equal(menu.trendItem.visible, false);
+    const [box] = menu.trendItem.children;
+    const [titleLabel, grid] = box.children;
+    const layout = grid.layout_manager;
+    const { children } = layout;
+    assert.equal(children.size, 0, "do not build cells until there is activity to show");
 
     const title = "Activity over 28 days";
     const summary = "6-hour blocks: 109 active, 1 with no activity, 1 with no data.";
@@ -219,10 +223,7 @@ test("shows activity details on hover or with arrow keys from one focus stop", a
             cells: day === 27 ? ["empty", "high", "unknown", "future"] : Array(4).fill("low"),
         })),
     });
-    const [box] = menu.trendItem.children;
-    const [titleLabel, grid] = box.children;
-    const layout = grid.layout_manager;
-    const { children } = layout;
+    const tooltip = uiGroup.children.at(-1);
     assert.equal(menu.trendItem.visible, true);
     assert.equal(box.layout_manager.orientation, "vertical");
     assert.equal(titleLabel.text, title);

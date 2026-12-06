@@ -238,6 +238,26 @@ test("uses valid history endpoints when the snapshot has no finite usage value",
     }
 });
 
+test("indexed prediction preserves window boundaries and skips discarded rows", () => {
+    const row = (offset, usedPercent, id = "session") => ({
+        timestamp: new Date((fetchedAt + offset) * 1000).toISOString(),
+        quotas: [{ id, usedPercent }],
+    });
+    const history = [
+        row(-1_800, 100), // Outside the retained range, even at the same timestamp.
+        row(-1_800, 10),
+        row(-1_800, 12),
+        row(-600, 20),
+        row(-600, 24),
+        row(-300, 10, "weekly"),
+        row(1, 100),
+    ];
+    for (const usedPercent of [26, NaN]) {
+        const snapshot = createSnapshot({ session: { usedPercent } });
+        assert.deepEqual(predict(history, snapshot, 1), predict(history.slice(1), snapshot));
+    }
+});
+
 test("uses the current snapshot when persisted history is stale", () => {
     const snapshot = createSnapshot({
         session: {

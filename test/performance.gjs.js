@@ -54,4 +54,5 @@ function measure(label, operation) {
 }
 
 measure("Activity grid", () => createActivityGridViewModel(snapshot, history, now));
-measure("Prediction", () => predict(history, snapshot));
+measure("Prediction (unordered)", () => predict(history, snapshot));
+measure("Prediction (ordered)", () => predict(history, snapshot, 0));

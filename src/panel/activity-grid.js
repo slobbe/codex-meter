@@ -45,8 +45,8 @@ export class ActivityGrid {
         this._row = 0;
         this._accessibleSummary = "";
         this._allocationSyncId = 0;
-        this._tooltip = new St.Label({ style_class: "dash-label", visible: false });
-        Main.uiGroup.add_child(this._tooltip);
+        this._tooltip = null;
+        this._days = null;
         this.item.connect("destroy", () => {
             if (this._allocationSyncId) {
                 GLib.Source.remove(this._allocationSyncId);
@@ -56,10 +56,30 @@ export class ActivityGrid {
             this._keyboardCell = null;
             const tooltip = this._tooltip;
             this._tooltip = null;
-            tooltip.destroy();
+            tooltip?.destroy();
         });
 
-        this._days = Array.from({ length: ACTIVITY_GRID_DAYS }, (_, column) => {
+        this._grid.connect("notify::allocation", () => this._queueAllocationSync());
+        this.item.connect("key-focus-in", () => {
+            this._hoveredCell = null;
+            this._selectKeyboardCell(this._days?.[this._column].cells[this._row] ?? null);
+        });
+        this.item.connect("key-focus-out", () => this._selectKeyboardCell(null));
+        this.item.connect("notify::mapped", () => {
+            if (!this.item.mapped) {
+                this._hoveredCell = null;
+                this._selectKeyboardCell(null);
+            }
+        });
+        // Handle cell movement before PopupBaseMenuItem runs its focus navigation.
+        this.item.connect("captured-event", (_item, event) => this._onKeyPress(event));
+    }
+
+    _createDays() {
+        const layout = this._grid.layout_manager;
+        this._tooltip = new St.Label({ style_class: "dash-label", visible: false });
+        Main.uiGroup.add_child(this._tooltip);
+        return Array.from({ length: ACTIVITY_GRID_DAYS }, (_, column) => {
             let label = null;
             if (column % 2 === 0) {
                 label = new St.Label({
@@ -94,21 +114,6 @@ export class ActivityGrid {
             });
             return { label, cells };
         });
-
-        this._grid.connect("notify::allocation", () => this._queueAllocationSync());
-        this.item.connect("key-focus-in", () => {
-            this._hoveredCell = null;
-            this._selectKeyboardCell(this._days[this._column].cells[this._row]);
-        });
-        this.item.connect("key-focus-out", () => this._selectKeyboardCell(null));
-        this.item.connect("notify::mapped", () => {
-            if (!this.item.mapped) {
-                this._hoveredCell = null;
-                this._selectKeyboardCell(null);
-            }
-        });
-        // Handle cell movement before PopupBaseMenuItem runs its focus navigation.
-        this.item.connect("captured-event", (_item, event) => this._onKeyPress(event));
     }
 
     /** @param {ActivityViewModel} viewModel */
@@ -120,6 +125,7 @@ export class ActivityGrid {
             return;
         }
 
+        this._days ??= this._createDays();
         this._titleLabel.text = viewModel.title;
 
         this._accessibleSummary = `${viewModel.title}. ${viewModel.summary}`;
@@ -143,7 +149,7 @@ export class ActivityGrid {
     }
 
     _queueAllocationSync() {
-        if (this._allocationSyncId) return;
+        if (!this._days || this._allocationSyncId) return;
         // Wait for the grid to allocate its cells before reading widths or requesting new heights.
         this._allocationSyncId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._allocationSyncId = 0;

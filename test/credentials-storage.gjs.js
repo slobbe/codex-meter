@@ -17,6 +17,10 @@ function assertEqual(actual, expected, message) {
     }
 }
 
+async function collectHistory(service) {
+    return [...(await service.readHistory())];
+}
+
 function removeTree(file) {
     if (
         file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) ===
@@ -196,7 +200,7 @@ try {
         await writeSnapshot(legacy, null, service.snapshotPath);
         await rewriteHistory([row], legacyHistoryPath);
         assertEqual(await service.readCachedSnapshot(), null, "unscoped snapshot is not trusted");
-        assertEqual((await service.readHistory()).length, 0, "unscoped history is not adopted");
+        assertEqual((await collectHistory(service)).length, 0, "unscoped history is not adopted");
 
         const snapshotA = await service.refresh();
         const reloaded = new UsageService(authPath);
@@ -206,7 +210,7 @@ try {
             "verified snapshot survives restart",
         );
         assertEqual(
-            (await reloaded.readHistory())[0].quotas[0].usedPercent,
+            (await collectHistory(reloaded))[0].quotas[0].usedPercent,
             10,
             "verified history survives restart",
         );
@@ -259,7 +263,7 @@ try {
             Gio.File.prototype.load_contents_async = load;
         }
         assertEqual(
-            (await service.readHistory()).length,
+            (await collectHistory(service)).length,
             0,
             "replacement account cannot see old history",
         );
@@ -274,7 +278,7 @@ try {
         planType = "account-b-plan";
         await service.refresh();
         assertEqual(
-            (await service.readHistory())[0].quotas[0].usedPercent,
+            (await collectHistory(service))[0].quotas[0].usedPercent,
             20,
             "replacement uses its own history",
         );
@@ -291,7 +295,7 @@ try {
             "the other account never writes to the first history",
         );
         assertEqual(
-            (await service.readHistory())[0].quotas[0].usedPercent,
+            (await collectHistory(service))[0].quotas[0].usedPercent,
             10,
             "returning to the first account restores its history",
         );
@@ -403,7 +407,7 @@ try {
             "an opaque token cannot unlock account cache",
         );
         assertEqual(
-            (await service.readHistory()).length,
+            (await collectHistory(service)).length,
             1,
             "an unchanged legacy credential can use live history",
         );
@@ -416,7 +420,7 @@ try {
             tokens: { access_token: "changed-token", account_id: "account-b" },
         });
         assertEqual(
-            (await service.readHistory()).length,
+            (await collectHistory(service)).length,
             0,
             "a changed legacy token cannot unlock live history",
         );
@@ -455,15 +459,19 @@ try {
         for (usedPercent of [21, 22, 23]) await retained.refresh();
         assertEqual(historyReads, 1, "refreshes reuse the loaded rows");
         assertEqual(historyRewrites, 0, "full history does not rewrite after every change");
-        assertEqual(
-            (await retained.readHistory()).length,
-            MAX_HISTORY_ENTRIES,
-            "in-memory history stays bounded",
-        );
+        const publishedHistory = await retained.readHistory();
+        assertEqual([...publishedHistory].length, MAX_HISTORY_ENTRIES, "history stays bounded");
         Date.now = () => now() + day;
         usedPercent = 24;
         await retained.refresh();
         assertEqual(historyRewrites, 1, "expired rows compact in a batch");
+        const previousRows = [...publishedHistory];
+        assertEqual(previousRows.length, MAX_HISTORY_ENTRIES, "published history keeps its range");
+        assertEqual(
+            previousRows.at(-1).quotas[0].usedPercent,
+            23,
+            "published history stays stable",
+        );
         const compacted = (await readFile(historyPath)).trim().split("\n");
         assertEqual(
             compacted.length,
@@ -493,7 +501,7 @@ try {
             { ...row, timestamp: new Date(Date.now()).toISOString() },
             historyPath,
         );
-        const afterRestart = await new UsageService(authPath).readHistory();
+        const afterRestart = await collectHistory(new UsageService(authPath));
         assertEqual(afterRestart.length, MAX_HISTORY_ENTRIES, "restart retains the full window");
         assertEqual(afterRestart[0].timestamp, recent.timestamp, "restart keeps the newer samples");
         print("ok - clock rollback preserves full history across restart");
@@ -539,7 +547,7 @@ try {
         const customAuth = GLib.build_filenamev([directory, "other-auth.json"]);
         await writeCredentials(customAuth, "custom-account");
         assertEqual(
-            (await new UsageService(customAuth).readHistory()).length,
+            (await collectHistory(new UsageService(customAuth))).length,
             0,
             "custom credentials cannot adopt default legacy history",
         );
@@ -566,7 +574,7 @@ try {
         );
         await writeCredentials(migrationAuth, "other-import-account");
         assertEqual(
-            (await new UsageService().readHistory()).length,
+            (await collectHistory(new UsageService())).length,
             0,
             "another account cannot claim an interrupted migration",
         );
@@ -577,7 +585,7 @@ try {
             "legacy",
             "default account automatically restores a v0.12 snapshot before live refresh",
         );
-        const imported = await importing.readHistory();
+        const imported = await collectHistory(importing);
         assertEqual(imported.length, 2, "import merges legacy history with existing account rows");
         assertEqual(
             imported[1].quotas[0].usedPercent,
@@ -590,14 +598,14 @@ try {
             "import preserves the original history",
         );
         assertEqual(
-            (await new UsageService(migrationAuth).readHistory()).length,
+            (await collectHistory(new UsageService(migrationAuth))).length,
             2,
             "repeated import is idempotent",
         );
         await writeCredentials(migrationAuth, "other-import-account");
         const other = new UsageService();
         assertEqual(
-            (await other.readHistory()).length,
+            (await collectHistory(other)).length,
             0,
             "receipt prevents another account from adopting legacy data",
         );
@@ -644,7 +652,7 @@ try {
             Gio.File.prototype.replace_contents_async = replace;
         }
         assertEqual(
-            (await migrationFailureService.readHistory()).length,
+            (await collectHistory(migrationFailureService)).length,
             2,
             "the same service retries migration after storage recovers",
         );

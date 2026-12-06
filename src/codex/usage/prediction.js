@@ -10,14 +10,15 @@
 /**
  * @param {HistoryEntry[]} history
  * @param {UsageSnapshot} snapshot
+ * @param {number} [first] Start of the retained range. Only pass this for history sorted by valid timestamps.
  * @returns {UsagePrediction}
  */
-export function predict(history, snapshot) {
+export function predict(history, snapshot, first) {
     /** @type {Record<string, WindowPrediction>} */
     const quotas = {};
 
     for (const quota of snapshot.quotas) {
-        quotas[quota.id] = predictQuota(history, snapshot, quota);
+        quotas[quota.id] = predictQuota(history, snapshot, quota, first);
     }
 
     return { quotas };
@@ -27,9 +28,10 @@ export function predict(history, snapshot) {
  * @param {HistoryEntry[]} history
  * @param {UsageSnapshot} snapshot
  * @param {UsageQuota} quota
+ * @param {number | undefined} first
  * @returns {WindowPrediction}
  */
-function predictQuota(history, snapshot, quota) {
+function predictQuota(history, snapshot, quota, first) {
     if (!hasPredictionMetadata(quota)) {
         return unknownPrediction();
     }
@@ -60,13 +62,21 @@ function predictQuota(history, snapshot, quota) {
         count++;
     }
 
-    for (const entry of history) {
-        addSample(
-            Date.parse(entry.timestamp) / 1000,
-            entry.quotas.find((item) => item.id === quota.id)?.usedPercent,
-        );
+    const snapshotAt = new Date(snapshot.fetchedAt * 1000).getTime() / 1000;
+    const snapshotIsLatest =
+        Number.isFinite(quota.usedPercent) &&
+        snapshotAt >= startedAt &&
+        snapshotAt <= snapshot.fetchedAt;
+    const start = first === undefined ? 0 : findWindowStart(history, first, startedAt);
+    for (let index = start; index < history.length; index++) {
+        const entry = history[index];
+        const timestamp = Date.parse(entry.timestamp) / 1000;
+        if (first !== undefined && timestamp > snapshot.fetchedAt) break;
+        addSample(timestamp, entry.quotas.find((item) => item.id === quota.id)?.usedPercent);
+        // With a valid current sample, only the first matching historical sample matters.
+        if (first !== undefined && snapshotIsLatest && count > 0) break;
     }
-    addSample(new Date(snapshot.fetchedAt * 1000).getTime() / 1000, quota.usedPercent);
+    addSample(snapshotAt, quota.usedPercent);
 
     if (count === 0) return unknownPrediction();
     if (oldestUsed > 0 && oldestAt > startedAt) {
@@ -92,6 +102,17 @@ function predictQuota(history, snapshot, quota) {
         estimatedLimitAt: limitAt,
         trend: limitAt < quota.resetAt ? "unsafe" : "safe",
     };
+}
+
+/** @param {HistoryEntry[]} history @param {number} first @param {number} startedAt */
+function findWindowStart(history, first, startedAt) {
+    let end = history.length;
+    while (first < end) {
+        const middle = Math.floor((first + end) / 2);
+        if (Date.parse(history[middle].timestamp) / 1000 < startedAt) first = middle + 1;
+        else end = middle;
+    }
+    return first;
 }
 
 /**
