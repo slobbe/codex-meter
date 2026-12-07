@@ -349,16 +349,32 @@ test("notifications track windows independently and ignore expired windows", () 
     ]);
 });
 
+test("one-second reset deadline changes do not repeat low-usage notifications", async (t) => {
+    const { monitor, notifications } = fixture();
+    enableNotifications(monitor);
+    delete monitor.refreshUsage;
+    t.after(() => monitor.stop());
+
+    for (const offset of [0, 1, 0, 1, 0]) {
+        monitor._usageService.refresh = async () => ({
+            quotas: [notificationQuota(96, { resetAt: 9_999_999_999 + offset })],
+        });
+        await monitor.refreshUsage();
+    }
+
+    assert.deepEqual(notifications, ["5 hours usage window is running low: 4% left."]);
+});
+
 test("new deadlines and redeemed resets rearm usage notifications", () => {
     const { monitor, notifications } = fixture();
     enableNotifications(monitor);
     for (const quota of [
         notificationQuota(91),
-        notificationQuota(91, { resetAt: 9_999_999_999 + 1 }),
-        notificationQuota(0, { resetAt: 9_999_999_999 + 1 }),
-        notificationQuota(91, { resetAt: 9_999_999_999 + 1 }),
-        notificationQuota(100, { resetAt: 9_999_999_999 + 1 }),
-        notificationQuota(91, { resetAt: 9_999_999_999 + 1 }),
+        notificationQuota(91, { resetAt: 9_999_999_999 + 2 }),
+        notificationQuota(0, { resetAt: 9_999_999_999 + 2 }),
+        notificationQuota(91, { resetAt: 9_999_999_999 + 2 }),
+        notificationQuota(100, { resetAt: 9_999_999_999 + 2 }),
+        notificationQuota(91, { resetAt: 9_999_999_999 + 2 }),
     ])
         monitor._notifyUsage({ quotas: [quota] });
     assert.equal(notifications.length, 5);

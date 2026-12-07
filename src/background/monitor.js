@@ -886,10 +886,13 @@ export class CodexMonitor {
             const exhausted = remaining === 0;
             let state = states.get(quota.id);
             const resetAlerts = state?.resetAlerts ?? [];
-            // A new reset deadline or a redeemed reset starts a fresh notification cycle.
+            // Ignore one-second API deadline jitter when identifying a new cycle.
             if (
                 !state ||
-                state.resetAt !== (quota.resetAt ?? null) ||
+                (state.resetAt !== (quota.resetAt ?? null) &&
+                    (state.resetAt === null ||
+                        quota.resetAt == null ||
+                        Math.abs(state.resetAt - quota.resetAt) > 1)) ||
                 (state.exhausted && !exhausted) ||
                 (quota.usedPercent === 0 && state.usedPercent > 0)
             ) {
