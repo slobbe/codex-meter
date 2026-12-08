@@ -23,6 +23,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 
 - Fixed repeated usage alerts when the reset time changes by one second.
+- Fixed missing usage alerts after the account changes in an inactive credentials file.
 - Displayed link text without Markdown syntax or URLs in “What’s New”.
 - Fixed activity grid arrow-key navigation in right-to-left layouts.
 - Fixed usage baseline markers in right-to-left layouts.

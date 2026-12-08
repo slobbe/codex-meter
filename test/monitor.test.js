@@ -7,9 +7,9 @@ const monitorUrl = new URL("../src/background/monitor.js", import.meta.url).href
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const api = { list: null, redeem: null };
     export const credentials = { accessToken: 'test-token', accountId: 'test-account' };
-    export async function getCodexCredentials(cancellable) {
+    export async function getCodexCredentials(cancellable, path) {
         cancellable?.set_error_if_cancelled();
-        return credentials;
+        return api.readCredentials ? api.readCredentials(path) : credentials;
     }
     export const hasSameCodexAccount = (left, right) => !!left && left === right;
     export const listCodexBankedResets = options => api.list(options);
@@ -160,8 +160,8 @@ test("usage notifications are opt-in, inclusive at threshold, and deduplicated p
 
 test("same-cycle alerts do not repeat when replacing monitors A → B → A", async (t) => {
     const notifications = [];
-    const stateA = new Map();
-    const stateB = new Map();
+    const stateA = { credentials: null, states: new Map() };
+    const stateB = { credentials: null, states: new Map() };
     const quotas = new Map([
         ["/a/auth.json", notificationQuota(90)],
         ["/b/auth.json", notificationQuota(90)],
@@ -209,13 +209,60 @@ test("same-cycle alerts do not repeat when replacing monitors A → B → A", as
     ]);
 });
 
+for (const changed of [false, true]) {
+    test(`returning to an inactive path ${changed ? "rearms alerts for a changed account" : "deduplicates alerts for the same account"}`, async (t) => {
+        const notifications = [];
+        const statesByPath = new Map([
+            ["/a/auth.json", { credentials: null, states: new Map() }],
+            ["/b/auth.json", { credentials: null, states: new Map() }],
+        ]);
+        const accounts = new Map([
+            ["/a/auth.json", credentials],
+            ["/b/auth.json", { accountId: "other-account" }],
+        ]);
+        api.readCredentials = (path) => accounts.get(path);
+        api.usage = () => accountLimitSnapshot(true, 20, 60);
+        t.after(() => {
+            delete api.readCredentials;
+            delete api.usage;
+        });
+        async function refresh(path) {
+            const monitor = new CodexMonitor(
+                { connect() {}, disconnect() {}, get_boolean: () => true, get_uint: () => 10 },
+                (message, settle) => {
+                    notifications.push([path, message]);
+                    settle?.(true);
+                },
+                path,
+                statesByPath.get(path),
+            );
+            await monitor.refreshUsage();
+            monitor.stop({ replacing: true });
+        }
+        await refresh("/a/auth.json");
+        await refresh("/b/auth.json");
+        if (changed) accounts.set("/a/auth.json", { accountId: "new-account" });
+        await refresh("/a/auth.json");
+        await refresh("/a/auth.json");
+        assert.deepEqual(
+            notifications.map(([path]) => path),
+            changed
+                ? ["/a/auth.json", "/b/auth.json", "/a/auth.json"]
+                : ["/a/auth.json", "/b/auth.json"],
+        );
+        assert.ok(
+            notifications.every(([, message]) => message === "Codex account usage limit reached."),
+        );
+    });
+}
+
 test("dropped alerts retry on return to the same credentials, but queued and shown alerts do not repeat", () => {
     for (const snapshot of [
         { quotas: [notificationQuota(91)] },
         accountLimitSnapshot(true, 100, 60),
         accountLimitSnapshot(true, 99, 60),
     ]) {
-        const states = new Map();
+        const states = { credentials: null, states: new Map() };
         const deliveries = [];
         const createMonitor = (path, pathStates) => {
             const monitor = new CodexMonitor(
@@ -233,7 +280,7 @@ test("dropped alerts retry on return to the same credentials, but queued and sho
         deliveries[0].settle(false);
         first.stop();
 
-        const other = createMonitor("/b/auth.json", new Map());
+        const other = createMonitor("/b/auth.json", { credentials: null, states: new Map() });
         other._notifyUsage(snapshot);
         deliveries[1].settle(true);
         other.stop();
@@ -500,7 +547,7 @@ test("reset alerts require observed exhaustion and a passed, advanced scheduled 
 test("reset delivery survives cycle and monitor replacement, with retries only after drops", (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);
-    const states = new Map();
+    const states = { credentials: null, states: new Map() };
     const deliveries = [];
     const createMonitor = () =>
         new CodexMonitor(
@@ -546,7 +593,7 @@ test("reset delivery survives cycle and monitor replacement, with retries only a
 test("monitor replacement cannot reuse exhaustion after discarding deferred early recovery", async (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);
-    const states = new Map();
+    const states = { credentials: null, states: new Map() };
     const notifications = [];
     let snapshot = { quotas: [notificationQuota(100, { resetAt: 2_000 })] };
     const createMonitor = () => {

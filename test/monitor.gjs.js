@@ -218,7 +218,8 @@ function testAccountReplacementWithdrawsAlertsBeforePublishing() {
     const first = { accessToken: "old", accountFingerprint: "account-a" };
     monitor._accountCredentials = first;
     monitor._snapshot = snapshot;
-    monitor._usageNotificationStates = new Map();
+    monitor._usageNotificationState = { credentials: first, states: new Map() };
+    monitor._usageNotificationStates = monitor._usageNotificationState.states;
     const events = [];
     monitor._withdrawUsageAlerts = () => events.push("withdraw alerts");
     monitor.onChange = (state) => {
@@ -228,8 +229,27 @@ function testAccountReplacementWithdrawsAlertsBeforePublishing() {
 
     monitor._setAccount({ ...first, accessToken: "rotated" });
     assertDeepEqual(events, [], "token rotation does not withdraw alerts");
-    monitor._setAccount({ accessToken: "new", accountFingerprint: "account-b" });
+    const second = { accessToken: "new", accountFingerprint: "account-b" };
+    monitor._setAccount(second);
     assertDeepEqual(events, ["withdraw alerts", "change"], "withdraw before publishing");
+    assertEqual(monitor._usageNotificationState.credentials, second, "retain the new account");
+
+    monitor._usageNotificationStates.set("session", { exhausted: true });
+    monitor._setAccount(null);
+    assertEqual(monitor._usageNotificationStates.size, 0, "missing credentials clear alerts");
+    assertEqual(monitor._usageNotificationState.credentials, null, "clear the retained account");
+    assertDeepEqual(
+        events,
+        ["withdraw alerts", "change", "withdraw alerts", "change"],
+        "missing credentials withdraw before publishing",
+    );
+    monitor._setAccount(null);
+    monitor._setAccount(second);
+    assertEqual(
+        events.length,
+        4,
+        "repeated missing credentials and recovery do not invalidate again",
+    );
 }
 
 async function testBackgroundSourceLifecycle() {

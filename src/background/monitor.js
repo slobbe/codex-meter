@@ -59,7 +59,7 @@ export class CodexMonitor {
         settings,
         notify,
         credentialsPath = undefined,
-        usageNotificationStates = new Map(),
+        usageNotificationState = { credentials: null, states: new Map() },
         { bankedResetConsumes = new Map(), withdrawUsageAlerts = () => {} } = {},
     ) {
         this._settings = settings;
@@ -69,13 +69,15 @@ export class CodexMonitor {
         const values = readSettings(settings);
         this._usageNotifications = values.usageNotifications;
         this._usageNotificationThreshold = values.usageNotificationThreshold;
-        this._usageNotificationStates = usageNotificationStates;
+        this._usageNotificationState = usageNotificationState;
+        this._usageNotificationStates = usageNotificationState.states;
         this._autoApplyBankedReset = values.autoApplyBankedReset;
         this._autoApplyBankedResetOnUsage = values.autoApplyBankedResetOnUsage;
 
         this._bankedResetSkipMinutes = readBankedResetSkipMinutes(settings);
         this._usageService = new UsageService(credentialsPath);
-        this._accountCredentials = null;
+        // Compare the first read with the account last seen on this credentials path.
+        this._accountCredentials = usageNotificationState.credentials;
         this._accountReadSequence = 0;
         this._accountAppliedSequence = 0;
         this._credentialsMonitor = null;
@@ -204,6 +206,7 @@ export class CodexMonitor {
             }
         }
         // The extension retains this path's state across monitor replacements.
+        this._usageNotificationState = null;
         this._usageNotificationStates = null;
         this._deferredUsageResets = [];
         this.onChange = null;
@@ -653,6 +656,7 @@ export class CodexMonitor {
         const changed =
             this._accountCredentials && !hasSameCodexAccount(this._accountCredentials, credentials);
         this._accountCredentials = credentials;
+        this._usageNotificationState.credentials = credentials;
         if (!changed) return;
 
         this._snapshot = null;

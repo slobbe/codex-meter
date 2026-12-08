@@ -295,7 +295,7 @@ for (const legacy of [true, false]) {
         const deliveries = [];
         // Model the monitor contract: reserve while pending, deduplicate only after delivery.
         function offer(monitor, message) {
-            const [, notify, , states] = monitor.args;
+            const [, notify, , { states }] = monitor.args;
             if (states.has(message)) return;
             states.set(message, "pending");
             notify(message, (shown) => {
@@ -436,31 +436,35 @@ test("A → B → A reuses only A's normalized-path dedup state until disable", 
     const { settings, enable, disable } = fixture(t, "~/first/auth.json");
     enable();
     const stateA = runtime.monitors[0].args[3];
-    assert.ok(stateA instanceof Map);
-    stateA.set("session", { warned: true });
+    assert.ok(stateA.states instanceof Map);
+    assert.equal(stateA.credentials, null);
+    stateA.credentials = { accountFingerprint: "account-a" };
+    stateA.states.set("session", { warned: true });
 
     settings.set_string(SETTINGS_CREDENTIALS_PATH, "/accounts/second/auth.json");
     const stateB = runtime.monitors[1].args[3];
     assert.notEqual(stateB, stateA);
-    assert.equal(stateB.size, 0);
-    stateB.set("session", { exhausted: true });
+    assert.equal(stateB.states.size, 0);
+    stateB.states.set("session", { exhausted: true });
 
     settings.set_string(SETTINGS_CREDENTIALS_PATH, "/accounts/first/./auth.json");
     assert.equal(runtime.monitors[2].args[3], stateA);
-    assert.deepEqual(stateA.get("session"), { warned: true });
+    assert.deepEqual(stateA.states.get("session"), { warned: true });
+    assert.deepEqual(stateA.credentials, { accountFingerprint: "account-a" });
 
     settings.set_boolean(SETTINGS_USAGE_NOTIFICATIONS, true);
-    assert.equal(stateA.size, 0);
-    assert.equal(stateB.size, 0);
-    stateA.set("session", { warned: true });
+    assert.equal(stateA.states.size, 0);
+    assert.equal(stateB.states.size, 0);
+    stateA.states.set("session", { warned: true });
     settings.set_string(SETTINGS_CREDENTIALS_PATH, "/accounts/second/auth.json");
     assert.equal(runtime.monitors[3].args[3], stateB);
-    assert.equal(stateB.size, 0);
-    stateB.set("session", { warned: true });
+    assert.equal(stateB.states.size, 0);
+    stateB.states.set("session", { warned: true });
     disable();
     enable();
     assert.notEqual(runtime.monitors[4].args[3], stateB);
-    assert.equal(runtime.monitors[4].args[3].size, 0);
+    assert.equal(runtime.monitors[4].args[3].states.size, 0);
+    assert.equal(runtime.monitors[4].args[3].credentials, null);
 });
 
 test("enable reads credentials-path and starts the monitor and its panel indicator", (t) => {

@@ -50,7 +50,8 @@ export default class CodexMeterExtension extends Extension {
                     this._withdrawUsageAlerts();
                 }
                 // Re-opt-in rearms alerts for all paths, including inactive ones.
-                for (const states of this._usageNotificationStatesByPath.values()) states.clear();
+                for (const { states } of this._usageNotificationStatesByPath.values())
+                    states.clear();
             },
         );
         this._credentialsChangedId = settings.connect(
@@ -69,7 +70,7 @@ export default class CodexMeterExtension extends Extension {
         const pathKey = GLib.canonicalize_filename(resolveCredentialsPath(credentialsPath), null);
         let notificationStates = this._usageNotificationStatesByPath.get(pathKey);
         if (!notificationStates) {
-            notificationStates = new Map();
+            notificationStates = { credentials: null, states: new Map() };
             this._usageNotificationStatesByPath.set(pathKey, notificationStates);
         }
         const monitor = new CodexMonitor(
