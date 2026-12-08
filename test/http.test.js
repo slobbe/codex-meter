@@ -9,7 +9,6 @@ const filesUrl = new URL("../src/io/files.js", import.meta.url).href;
 const pathsUrl = new URL("../src/io/paths.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const Gio = {
-        _promisify() {},
         IOErrorEnum: { CANCELLED: 19 },
         File: class {},
         FileQueryInfoFlags: { NOFOLLOW_SYMLINKS: 1 },
@@ -117,6 +116,24 @@ const config = {
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
+function withCallbackMethods(receiver, ...methods) {
+    for (const method of methods) {
+        const start = receiver[`${method}_async`];
+        receiver[`${method}_async`] = function (...args) {
+            const callback = args.pop();
+            start.apply(this, args).then(
+                (value) => callback(this, () => value),
+                (error) =>
+                    callback(this, () => {
+                        throw error;
+                    }),
+            );
+        };
+        receiver[`${method}_finish`] = (finish) => finish();
+    }
+    return receiver;
+}
+
 function createHttp({ status = 200, text = '{"ok":true}', send, read, close, setup } = {}) {
     const sessions = [];
     const deadlines = new Map();
@@ -129,22 +146,26 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
     };
     GLib.source_remove = (id) => assert.ok(deadlines.delete(id));
     const body = new TextEncoder().encode(text);
-    const stream = {
-        readArgs: [],
-        closeArgs: [],
-        bytesRead: 0,
-        async read_bytes_async(count, ...args) {
-            this.readArgs.push([count, ...args]);
-            if (read) return read(count, ...args);
-            const data = body.subarray(this.bytesRead, this.bytesRead + count);
-            this.bytesRead += data.length;
-            return { get_size: () => data.length, get_data: () => data };
+    const stream = withCallbackMethods(
+        {
+            readArgs: [],
+            closeArgs: [],
+            bytesRead: 0,
+            async read_bytes_async(count, ...args) {
+                this.readArgs.push([count, ...args]);
+                if (read) return read(count, ...args);
+                const data = body.subarray(this.bytesRead, this.bytesRead + count);
+                this.bytesRead += data.length;
+                return { get_size: () => data.length, get_data: () => data };
+            },
+            async close_async(...args) {
+                this.closeArgs.push(args);
+                return close?.(...args);
+            },
         },
-        async close_async(...args) {
-            this.closeArgs.push(args);
-            return close?.(...args);
-        },
-    };
+        "read_bytes",
+        "close",
+    );
     const message = {
         statusCode: status,
         flags: 0,
@@ -170,6 +191,7 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
             this.abortCount++;
         }
     }
+    withCallbackMethods(Session.prototype, "send");
     Soup.Session = Session;
     Soup.Message = { new: () => message };
     setup?.({ Soup, GLib, message });
@@ -188,14 +210,18 @@ test("cancelling a shared request leaves other requests and the session usable",
             }
             let read = false;
             const data = new TextEncoder().encode('{"ok":true}');
-            return {
-                async read_bytes_async() {
-                    const bytes = read ? new Uint8Array() : data;
-                    read = true;
-                    return { get_size: () => bytes.length, get_data: () => bytes };
+            return withCallbackMethods(
+                {
+                    async read_bytes_async() {
+                        const bytes = read ? new Uint8Array() : data;
+                        read = true;
+                        return { get_size: () => bytes.length, get_data: () => bytes };
+                    },
+                    async close_async() {},
                 },
-                async close_async() {},
-            };
+                "read_bytes",
+                "close",
+            );
         },
     });
     startHttpSession();

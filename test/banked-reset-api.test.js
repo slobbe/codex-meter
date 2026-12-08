@@ -16,6 +16,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     }
     export default {
         uuid_string_random: randomUUID, Cancellable, Error,
+        get_monotonic_time: () => performance.now() * 1000,
         base64_decode: value => Buffer.from(value, 'base64'),
         ChecksumType: { SHA256: 'sha256' },
         compute_checksum_for_string: (type, value) => createHash(type).update(value).digest('hex'),

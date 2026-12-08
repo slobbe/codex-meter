@@ -3,7 +3,11 @@ import { bindtextdomain } from "gettext";
 import { getUsageWindowMetadata } from "../src/codex/usage/model.js";
 import { _, useExtensionTranslations } from "../src/i18n.js";
 import { createActivityGridViewModel } from "../src/panel/activity-grid-model.js";
-import { formatDuration, formatUsageValue } from "../src/panel/view-model.js";
+import {
+    createPanelBarViewModel,
+    formatDuration,
+    formatUsageValue,
+} from "../src/panel/view-model.js";
 
 const [localeDir, language] = ARGV;
 const domain = "codex-meter@slobbe.github.io";
@@ -78,6 +82,19 @@ const actual = [
 ];
 for (const [index, value] of actual.entries()) equal(value, expected[index]);
 equal(getUsageWindowMetadata(18000).label, "5 hours");
+const panel = createPanelBarViewModel(
+    { topPanelDisplayMode: "bars", percentDisplayMode: "left" },
+    { quotas: [{ id: "session", label: "5 hours", limitWindowSeconds: 18000, usedPercent: 75 }] },
+    null,
+    { quotas: { session: { trend: "safe" } } },
+);
+const expectedPace = {
+    en: "Pace: safe",
+    ru: "При текущем темпе квоты хватит",
+    de: "Kontingent reicht bei aktuellem Verbrauch",
+    es: "Ritmo: la cuota durará",
+}[language];
+equal(panel.accessibleDescription, `${expected[5]}: ${expected[2]}. ${expectedPace}`);
 if (language === "de") {
     equal(_("Codex Usage"), "Codex Nutzung");
     equal(_("resets in %s"), "Reset in %s");

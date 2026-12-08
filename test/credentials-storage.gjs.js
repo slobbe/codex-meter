@@ -139,7 +139,7 @@ try {
         "default snapshot keeps its stable location",
     );
     assertEqual(
-        new UsageService(resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH)).snapshotPath,
+        new UsageService("~/.codex/./auth.json").snapshotPath,
         defaults.snapshotPath,
         "resolved default uses the same location",
     );
@@ -163,30 +163,44 @@ try {
     const historyDirectory = GLib.build_filenamev([STATE_DIR, "codex", pathHash]);
     assertEqual(service.snapshotPath, snapshotPath, "custom snapshot keeps its stable location");
 
-    const sent = Soup.Session.prototype.send_async;
+    const send = Soup.Session.prototype.send_async;
+    const finishSend = Soup.Session.prototype.send_finish;
     const load = Gio.File.prototype.load_contents_async;
     const open = Gio.File.prototype.read_async;
+    const finishOpen = Gio.File.prototype.read_finish;
     const replace = Gio.File.prototype.replace_contents_async;
     let usedPercent = 10;
     let planType = "account-a-plan";
     let afterSend = null;
     const now = Date.now;
-    Soup.Session.prototype.send_async = async function (message) {
-        await afterSend?.(message);
-        Object.defineProperty(message, "statusCode", { value: 200 });
-        const text = JSON.stringify({
-            plan_type: planType,
-            rate_limit: {
-                limit_reached: false,
-                primary_window: {
-                    used_percent: usedPercent,
-                    limit_window_seconds: 18_000,
-                    reset_after_seconds: 9_000,
-                    reset_at: Math.floor(Date.now() / 1000) + 9_000,
+    Soup.Session.prototype.send_async = function (message, _priority, _cancellable, callback) {
+        const finish = async () => {
+            await afterSend?.(message);
+            Object.defineProperty(message, "statusCode", { value: 200 });
+            const text = JSON.stringify({
+                plan_type: planType,
+                rate_limit: {
+                    limit_reached: false,
+                    primary_window: {
+                        used_percent: usedPercent,
+                        limit_window_seconds: 18_000,
+                        reset_after_seconds: 9_000,
+                        reset_at: Math.floor(Date.now() / 1000) + 9_000,
+                    },
                 },
-            },
-        });
-        return Gio.MemoryInputStream.new_from_bytes(new GLib.Bytes(new TextEncoder().encode(text)));
+            });
+            return Gio.MemoryInputStream.new_from_bytes(
+                new GLib.Bytes(new TextEncoder().encode(text)),
+            );
+        };
+        finish().then(
+            (stream) => callback(this, { stream }),
+            (error) => callback(this, { error }),
+        );
+    };
+    Soup.Session.prototype.send_finish = function ({ stream, error }) {
+        if (error) throw error;
+        return stream;
     };
     try {
         const accountA = await writeCredentials(authPath, "account-a");
@@ -203,7 +217,8 @@ try {
         assertEqual((await collectHistory(service)).length, 0, "unscoped history is not adopted");
 
         const snapshotA = await service.refresh();
-        const reloaded = new UsageService(authPath);
+        const alternateAuthPath = `${directory}/./custom-auth.json`;
+        const reloaded = new UsageService(alternateAuthPath);
         assertEqual(
             (await reloaded.readStoredSnapshot()).planType,
             planType,
@@ -248,10 +263,11 @@ try {
             "history does not contain the token",
         );
 
-        Gio.File.prototype.load_contents_async = async function (...args) {
-            const result = await load.apply(this, args);
-            if (this.get_path() === snapshotPath) await writeCredentials(authPath, "account-b");
-            return result;
+        Gio.File.prototype.load_contents_async = function (cancellable, callback) {
+            return load.call(this, cancellable, async (file, result) => {
+                if (this.get_path() === snapshotPath) await writeCredentials(authPath, "account-b");
+                callback(file, result);
+            });
         };
         try {
             assertEqual(
@@ -327,7 +343,7 @@ try {
         await writeCredentials(authPath, "account-a");
         Gio.File.prototype.read_async = async function (...args) {
             if (this.get_path() === historyPath) await writeCredentials(authPath, "account-b");
-            return open.apply(this, args);
+            open.apply(this, args);
         };
         refreshError = null;
         try {
@@ -436,8 +452,8 @@ try {
         const retained = new UsageService(authPath);
         let historyReads = 0;
         let historyRewrites = 0;
-        Gio.File.prototype.read_async = async function (...args) {
-            const stream = await open.apply(this, args);
+        Gio.File.prototype.read_finish = function (result) {
+            const stream = finishOpen.call(this, result);
             if (this.get_path() === historyPath) {
                 const read = stream.read_bytes_async.bind(stream);
                 let counted = false;
@@ -507,6 +523,102 @@ try {
         print("ok - clock rollback preserves full history across restart");
 
         Date.now = now;
+        const spellingAccount = await writeCredentials(authPath, "spelling-account");
+        const oldSpellingHash = GLib.compute_checksum_for_string(
+            GLib.ChecksumType.SHA256,
+            alternateAuthPath,
+            -1,
+        );
+        const oldSpellingHistory = GLib.build_filenamev([
+            STATE_DIR,
+            "codex",
+            oldSpellingHash,
+            spellingAccount.accountFingerprint,
+            "usage-history.jsonl",
+        ]);
+        const distinctRow = { ...row, quotas: [{ id: "legacy", usedPercent: 42 }] };
+        await rewriteHistory([row, row, distinctRow], oldSpellingHistory);
+        const oldSpellingContents = await readFile(oldSpellingHistory);
+        const alias = new UsageService(alternateAuthPath);
+        const canonicalSpellingHistory = GLib.build_filenamev([
+            historyDirectory,
+            spellingAccount.accountFingerprint,
+            "usage-history.jsonl",
+        ]);
+        const canonicalFile = Gio.File.new_for_path(canonicalSpellingHistory);
+        function denyAliasRead(...args) {
+            if (this.get_path() === oldSpellingHistory) {
+                throw new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Denied");
+            }
+            return open.apply(this, args);
+        }
+        Gio.File.prototype.read_async = denyAliasRead;
+        try {
+            assertEqual((await alias.refresh()).planType, planType, "live usage still refreshes");
+            assertEqual(canonicalFile.query_exists(null), false, "failed recovery does not append");
+        } finally {
+            Gio.File.prototype.read_async = open;
+        }
+        assertEqual((await collectHistory(alias)).length, 2, "the same service retries recovery");
+        const parentPath = `${directory}/linked-directory/../custom-auth.json`;
+        const parentAlias = new UsageService(parentPath);
+        assertEqual(
+            parentAlias.credentialsPath,
+            parentPath,
+            "credential opens keep parent components",
+        );
+        assertEqual(parentAlias.snapshotPath, alias.snapshotPath, "storage uses the canonical key");
+        await writeCredentials(authPath, "other-spelling-account");
+        assertEqual((await collectHistory(alias)).length, 0, "alias recovery is account scoped");
+        await writeCredentials(authPath, "spelling-account");
+        const canonical = new UsageService(authPath);
+        assertEqual(
+            (await collectHistory(canonical)).map((entry) => entry.quotas[0].usedPercent).join(),
+            "10,42",
+            "canonical history keeps distinct samples at the same timestamp",
+        );
+        await rewriteHistory([recent], canonicalSpellingHistory);
+        const canonicalContents = await readFile(canonicalSpellingHistory);
+        Gio.File.prototype.read_async = denyAliasRead;
+        try {
+            assertEqual(
+                (await collectHistory(new UsageService(alternateAuthPath)))[0]?.timestamp,
+                recent.timestamp,
+                "canonical history is available even if the alias cannot be read",
+            );
+        } finally {
+            Gio.File.prototype.read_async = open;
+        }
+        assertEqual(
+            await readFile(canonicalSpellingHistory),
+            canonicalContents,
+            "alias recovery does not rewrite existing canonical history",
+        );
+
+        canonicalFile.delete(null);
+        const move = Gio.File.prototype.move_async;
+        Gio.File.prototype.move_async = async function (destination, ...args) {
+            if (destination.get_path() === canonicalSpellingHistory) {
+                await rewriteHistory([recent], canonicalSpellingHistory);
+            }
+            move.call(this, destination, ...args);
+        };
+        try {
+            assertEqual(
+                (await collectHistory(new UsageService(alternateAuthPath)))[0]?.timestamp,
+                recent.timestamp,
+                "canonical history created during recovery wins",
+            );
+            assertEqual(
+                await readFile(canonicalSpellingHistory),
+                canonicalContents,
+                "recovery does not overwrite a concurrent writer",
+            );
+        } finally {
+            Gio.File.prototype.move_async = move;
+        }
+        assertEqual(await readFile(oldSpellingHistory), oldSpellingContents, "source is untouched");
+
         const { HISTORY_PATH } = await import("../src/codex/usage/history.js");
         const migrationAuth = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
         const migrationCredentials = await writeCredentials(migrationAuth, "import-account");
@@ -552,6 +664,7 @@ try {
             "custom credentials cannot adopt default legacy history",
         );
         const interrupted = new Gio.Cancellable();
+        const importing = new UsageService();
         Gio.File.prototype.replace_contents_async = function (...args) {
             if (this.get_path() === destination) {
                 interrupted.cancel();
@@ -561,7 +674,7 @@ try {
         };
         let migrationError;
         try {
-            await new UsageService().refresh({ cancellable: interrupted });
+            await importing.refresh({ cancellable: interrupted });
         } catch (error) {
             migrationError = error;
         } finally {
@@ -574,12 +687,11 @@ try {
         );
         await writeCredentials(migrationAuth, "other-import-account");
         assertEqual(
-            (await collectHistory(new UsageService())).length,
+            (await collectHistory(importing)).length,
             0,
             "another account cannot claim an interrupted migration",
         );
         await writeCredentials(migrationAuth, "import-account");
-        const importing = new UsageService();
         assertEqual(
             (await importing.readCachedSnapshot())?.planType,
             "legacy",
@@ -665,9 +777,11 @@ try {
         print("ok - migration storage failure permits live refresh and later recovery");
     } finally {
         Date.now = now;
-        Soup.Session.prototype.send_async = sent;
+        Soup.Session.prototype.send_async = send;
+        Soup.Session.prototype.send_finish = finishSend;
         Gio.File.prototype.load_contents_async = load;
         Gio.File.prototype.read_async = open;
+        Gio.File.prototype.read_finish = finishOpen;
         Gio.File.prototype.replace_contents_async = replace;
     }
 } finally {

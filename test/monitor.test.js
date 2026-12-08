@@ -11,7 +11,10 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         cancellable?.set_error_if_cancelled();
         return api.readCredentials ? api.readCredentials(path) : credentials;
     }
-    export const hasSameCodexAccount = (left, right) => !!left && left === right;
+    export const hasSameCodexAccount = (left, right) => !!left && !!right &&
+        (left.accountFingerprint || right.accountFingerprint
+            ? left.accountFingerprint === right.accountFingerprint
+            : left === right);
     export const listCodexBankedResets = options => api.list(options);
     export async function redeemCodexBankedReset(id, options) {
         if (options.isEligible?.() === false) return;
@@ -28,6 +31,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const clock = { now: 0, sources: new Map(), nextId: 1 };
     export default {
         Cancellable, Error: GLibError, IOErrorEnum: { CANCELLED: 1 }, SOURCE_REMOVE: false,
+        FileMonitorFlags: { WATCH_MOVES: 1 },
+        File: { new_for_path: () => ({ monitor_file: () => api.fileMonitor }) },
         get_monotonic_time: () => clock.now * 1_000_000,
         timeout_add(_priority, delayMs, callback) {
             const id = clock.nextId++;
@@ -1088,6 +1093,104 @@ function scheduledMonitor(t, settings) {
     return testFixture;
 }
 
+function watchCredentials(t, readCredentials) {
+    let changed;
+    api.fileMonitor = {
+        connect(_signal, callback) {
+            changed = callback;
+            return 1;
+        },
+        disconnect() {},
+        cancel() {},
+    };
+    api.readCredentials = readCredentials;
+    t.after(() => {
+        delete api.fileMonitor;
+        delete api.readCredentials;
+    });
+    return () => changed();
+}
+
+test("credential watch recovers usage even when inventory finds the account first", async (t) => {
+    const { monitor } = scheduledMonitor(t, { usageInterval: 0 });
+    let account = null;
+    const requests = [];
+    const changed = watchCredentials(t, () => {
+        if (!account) throw new Error("Sign in required");
+        return account;
+    });
+    const nextUsage = deferred();
+    api.usage = () => {
+        requests.push(account);
+        return requests.length === 1 ? nextUsage.promise : { quotas: [] };
+    };
+
+    monitor.start();
+    await flushRefreshes();
+    assert.ok(monitor.state.errorMessage);
+    assert.deepEqual(requests, []);
+
+    account = credentials;
+    api.list = async () => emptyInventory;
+    assert.equal(await monitor.refreshBankedResets(), emptyInventory);
+    assert.deepEqual(requests, [], "inventory reads the new credentials before the watch callback");
+    changed();
+    changed();
+    await flushRefreshes();
+    assert.equal(monitor.state.errorMessage, null, "clear the sign-in error before usage returns");
+    assert.deepEqual(requests, [credentials]);
+
+    const second = { ...credentials, accountId: "second", accountFingerprint: "second" };
+    account = second;
+    changed();
+    await flushRefreshes();
+    nextUsage.resolve({ quotas: [], bankedResetCount: 9 });
+    await flushRefreshes();
+    account = { ...second, accessToken: "rotated" };
+    changed();
+    await flushRefreshes();
+    assert.deepEqual(requests, [credentials, second]);
+    assert.equal(monitor.state.bankedResetCount, null, "discard the old account's result");
+    assert.deepEqual(monitor.state.snapshot, { quotas: [] });
+});
+
+test("credential watch retries unauthorized usage once for a new token on the same account", async (t) => {
+    const { monitor } = scheduledMonitor(t, { usageInterval: 0 });
+    let account = { ...credentials, accountFingerprint: "same-account" };
+    const changed = watchCredentials(t, () => account);
+    const requests = [];
+    api.usage = () => {
+        requests.push(account.accessToken);
+        if (requests.length === 1) {
+            throw Object.assign(new Error("Sign in again"), {
+                name: "CodexError",
+                kind: "unauthorized",
+            });
+        }
+        return { quotas: [] };
+    };
+
+    monitor.start();
+    await flushRefreshes();
+    assert.ok(monitor.state.errorMessage);
+    changed();
+    await flushRefreshes();
+    assert.deepEqual(requests, [credentials.accessToken]);
+
+    account = { ...account, accessToken: "reauthenticated" };
+    changed();
+    changed();
+    await flushRefreshes();
+    assert.deepEqual(requests, [credentials.accessToken, "reauthenticated"]);
+    assert.equal(monitor.state.errorMessage, null);
+    assert.deepEqual(monitor.state.snapshot, { quotas: [] });
+
+    account = { ...account, accessToken: "healthy-renewal" };
+    changed();
+    await flushRefreshes();
+    assert.equal(requests.length, 2);
+});
+
 async function tick(seconds) {
     clock.now = seconds;
     assert.ok(clock.sources.size <= 1, "only one background source may be armed");
@@ -1311,8 +1414,9 @@ test("expiry shares manual inventory without waiting for usage when low-usage au
 
 for (const outcome of ["success", "failure", "failure with cached inventory"]) {
     test(`popup refresh cooldown includes ${outcome} and expires five minutes after request start`, async (t) => {
-        let now = 0;
-        t.mock.method(Date, "now", () => now);
+        clock.now = 0;
+        let wallTime = 0;
+        t.mock.method(Date, "now", () => wallTime);
         const { monitor, changes } = fixture();
 
         const response = deferred();
@@ -1327,7 +1431,7 @@ for (const outcome of ["success", "failure", "failure with cached inventory"]) {
         const refresh = monitor.refreshOnMenuOpen();
         await requested.promise;
         assert.equal(calls, 1, "first popup fetches even at timestamp zero");
-        now = 20_000;
+        clock.now = 20;
         const shared = monitor.refreshOnMenuOpen();
         assert.equal(monitor.state.bankedResetLoading, true);
         if (outcome === "success") response.resolve(inventory);
@@ -1337,7 +1441,8 @@ for (const outcome of ["success", "failure", "failure with cached inventory"]) {
         assert.equal(await shared, result, "in-flight popup shares the actual request result");
         const state = monitor.state;
         const changeCount = changes.length;
-        for (now of [20_000, 5 * 60 * 1000 - 1]) {
+        wallTime += 60 * 60 * 1000;
+        for (clock.now of [20, 299.999]) {
             assert.equal(await monitor.refreshOnMenuOpen(), state.bankedResetSnapshot);
             assert.equal(calls, 1);
             assert.deepEqual(monitor.state, state, "skips preserve errors and loading state");
@@ -1347,16 +1452,16 @@ for (const outcome of ["success", "failure", "failure with cached inventory"]) {
             calls++;
             return inventory;
         };
-        now = 5 * 60 * 1000;
+        wallTime = -60 * 60 * 1000;
+        clock.now = 300;
         assert.equal(await monitor.refreshOnMenuOpen(), inventory);
         assert.equal(calls, 2, "exact boundary allows another attempt, including after failure");
         assert.equal(monitor.state.bankedResetError, null);
     });
 }
 
-test("validation, redemption, and background refresh bypass popup cooldown and renew it", async (t) => {
-    let now = 0;
-    t.mock.method(Date, "now", () => now);
+test("validation, redemption, and background refresh bypass popup cooldown and renew it", async () => {
+    clock.now = 0;
     const { monitor } = fixture();
 
     let calls = 0;
@@ -1369,20 +1474,43 @@ test("validation, redemption, and background refresh bypass popup cooldown and r
         currentInventory = { credits: [earlier, { ...selected, status: "redeemed" }] };
     };
     await monitor.refreshOnMenuOpen();
-    now = 20_000;
+    clock.now = 20;
     assert.equal(await monitor.prepareBankedReset(selected.id), selected);
     assert.equal(calls, 2, "manual validation must fetch despite recent popup inventory");
     await monitor.redeemBankedReset(selected.id);
     assert.equal(calls, 3, "manual redemption must fetch post-redemption inventory");
     assert.equal(monitor.state.bankedResetSnapshot, currentInventory);
-    now = 5 * 60 * 1000;
+    clock.now = 300;
     await monitor.refreshOnMenuOpen();
     assert.equal(calls, 3, "forced refresh renews cooldown beyond the original popup attempt");
     await monitor._refreshBankedResetsForAutoApply();
     assert.equal(calls, 4, "background inventory refresh bypasses popup cooldown");
-    now += 20_000;
+    clock.now += 20;
     await monitor.refreshOnMenuOpen();
     assert.equal(calls, 4, "background refresh also renews popup cooldown");
+});
+
+test("successful redemption hides stale credit before and after a failed inventory recheck", async () => {
+    const { monitor } = fixture();
+    monitor._snapshot = { bankedResetCount: 2 };
+    api.list = async () => inventory;
+    await monitor.refreshBankedResets();
+    api.redeem = async () => {};
+    const started = deferred();
+    const recheck = deferred();
+    api.list = () => {
+        started.resolve();
+        return recheck.promise;
+    };
+    const redemption = confirmManualReset(monitor, selected.id);
+    await started.promise;
+    assert.equal(monitor.state.bankedResetSnapshot, null);
+    assert.equal(monitor.state.bankedResetCount, null);
+    recheck.reject(new Error("network down"));
+    await redemption;
+    assert.equal(monitor.state.bankedResetSnapshot, null);
+    assert.equal(monitor.state.bankedResetCount, null);
+    assert.ok(monitor.state.bankedResetError);
 });
 
 test("manual preparation refreshes and returns the exact selected ID, not the earliest reset", async () => {

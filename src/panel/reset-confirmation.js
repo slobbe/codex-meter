@@ -7,6 +7,7 @@ import {
     getImminentResetSeconds,
     getUsageQuotaLabel,
 } from "../codex/usage/model.js";
+import { formatResetConfirmationDate } from "./reset-confirmation-date.js";
 import { formatDuration, formatResetType } from "./view-model.js";
 
 export function showBankedResetConfirmation(
@@ -32,8 +33,8 @@ export function showBankedResetConfirmation(
     if (credit.description) {
         details.add_child(createWrappingLabel(credit.description, "cx-reset-dialog-description"));
     }
-    addDetail(details, _("Granted"), formatDate(credit.granted_at));
-    addDetail(details, _("Expires"), formatDate(credit.expires_at));
+    addDetail(details, _("Granted"), formatResetConfirmationDate(credit.granted_at));
+    addDetail(details, _("Expires"), formatResetConfirmationDate(credit.expires_at));
     if (details.get_n_children() > 0) content.add_child(details);
 
     const nowSeconds = Date.now() / 1000;
@@ -99,19 +100,4 @@ function createWrappingLabel(text, styleClass) {
     label.clutter_text.line_wrap = true;
     label.clutter_text.ellipsize = 0;
     return label;
-}
-
-function formatDate(value) {
-    if (!value) return null;
-    const date = new Date(value);
-    if (!Number.isFinite(date.getTime())) return null;
-    // Translators: BCP 47 locale for the date and time in the confirmation dialog.
-    return date.toLocaleString(_("en-GB"), {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-    });
 }

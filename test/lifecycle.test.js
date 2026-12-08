@@ -27,6 +27,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     }
     export default { Cancellable, build_filenamev: parts => parts.join('/'), canonicalize_filename: path => path, get_monotonic_time: () => 0 };
     export const isCancellationError = error => error instanceof CancellationError;
+    export const isNotFoundError = () => false;
+    export const callAsync = () => { throw new Error('Unexpected alias history I/O'); };
     export const refreshCodexUsage = options => io.fetch(options);
     export const readSnapshot = cancellable => io.cacheRead(cancellable);
     export const writeSnapshot = (snapshot, cancellable) => io.cacheWrite(cancellable);

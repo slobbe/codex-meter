@@ -24,6 +24,7 @@ test("shows 28 local days across a month boundary and marks future blocks", () =
     const grid = createActivityGridViewModel(null, history, now);
     assert.equal(grid.summary, "6-hour blocks: 0 active, 1 with no activity, 110 with no data.");
     const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+    const narrowWeekday = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
     const month = new Intl.DateTimeFormat(undefined, { month: "short" });
     const october = month.format(new Date(2026, 9, 26));
     const november = month.format(new Date(2026, 10, 1));
@@ -33,10 +34,11 @@ test("shows 28 local days across a month boundary and marks future blocks", () =
     assert.deepEqual(
         grid.days,
         Array.from({ length: 28 }, (_, index) => {
-            const weekdayLabel = weekday.format(new Date(2026, 9, 26 + index));
+            const date = new Date(2026, 9, 26 + index);
+            const weekdayLabel = weekday.format(date);
             const dayAndMonth = index < 6 ? `${26 + index} ${october}` : `${index - 5} ${november}`;
             return {
-                label: [...weekdayLabel][0],
+                label: narrowWeekday.format(date),
                 dateLabel: `${weekdayLabel}, ${dayAndMonth}`,
                 cells:
                     index === 27

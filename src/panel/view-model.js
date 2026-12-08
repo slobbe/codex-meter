@@ -41,7 +41,11 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
                                 percentDisplayMode,
                             )
                           : _("unavailable");
-                      return format(_("%s: %s"), getUsageQuotaLabel(quota), value);
+                      const usage = format(_("%s: %s"), getUsageQuotaLabel(quota), value);
+                      const pace = showBars
+                          ? formatLimitPrediction(prediction?.quotas?.[quota.id], quota)
+                          : "";
+                      return pace ? `${usage}. ${pace}` : usage;
                   })
                   .join(". ")
             : _("Usage unavailable"),

@@ -1,9 +1,11 @@
+import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import { CACHE_DIR, STATE_DIR } from "../../io/paths.js";
 import { DEFAULT_CREDENTIALS_PATH } from "../../preferences/settings.js";
 import { getCodexCredentials, hasSameCodexAccount, resolveCredentialsPath } from "../auth/auth.js";
 import { isCodexError } from "../error.js";
-import { isCancellationError } from "../../io/files.js";
+import { callAsync } from "../../io/async.js";
+import { isCancellationError, isNotFoundError } from "../../io/files.js";
 import { refreshCodexUsage } from "./api.js";
 import { predict } from "./prediction.js";
 import { toHistoryEntry } from "./model.js";
@@ -26,20 +28,27 @@ const HISTORY_COMPACTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export class UsageService {
     #history = null;
     #historyDirectory;
+    #previousHistoryDirectory = null;
+    #usesDefaultCredentials;
     #snapshotAccounts = new WeakMap();
 
-    #legacyImportPromise = null;
+    #legacyImport = null;
 
     constructor(credentialsPath = DEFAULT_CREDENTIALS_PATH) {
         this.credentialsPath = resolveCredentialsPath(credentialsPath);
+        const defaultPath = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
+        const storageKey = GLib.canonicalize_filename(this.credentialsPath, null);
+        this.#usesDefaultCredentials = storageKey === GLib.canonicalize_filename(defaultPath, null);
         this.snapshotPath = SNAPSHOT_PATH;
         this.#historyDirectory = GLib.build_filenamev([STATE_DIR, "codex"]);
-        if (this.credentialsPath !== resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH)) {
-            const hash = GLib.compute_checksum_for_string(
-                GLib.ChecksumType.SHA256,
-                this.credentialsPath,
-                -1,
-            );
+        if (this.credentialsPath !== defaultPath && this.credentialsPath !== storageKey) {
+            this.#previousHistoryDirectory = GLib.build_filenamev([
+                this.#historyDirectory,
+                hashPath(this.credentialsPath),
+            ]);
+        }
+        if (!this.#usesDefaultCredentials) {
+            const hash = hashPath(storageKey);
             this.snapshotPath = GLib.build_filenamev([CACHE_DIR, "codex", hash, "snapshot.json"]);
             this.#historyDirectory = GLib.build_filenamev([this.#historyDirectory, hash]);
         }
@@ -143,30 +152,36 @@ export class UsageService {
     }
 
     async #importLegacyUsage(credentials, cancellable) {
-        if (
-            !credentials.accountFingerprint ||
-            GLib.canonicalize_filename(this.credentialsPath, null) !==
-                GLib.canonicalize_filename(resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH), null)
-        )
-            return;
-        if (!this.#legacyImportPromise) {
-            this.#legacyImportPromise = importLegacyUsage({
+        const fingerprint = credentials.accountFingerprint;
+        if (!fingerprint || !this.#usesDefaultCredentials) return;
+
+        // Serialize imports across accounts so they cannot race to claim the receipt.
+        while (this.#legacyImport && this.#legacyImport.fingerprint !== fingerprint) {
+            const previous = this.#legacyImport;
+            await previous.promise.catch(() => {});
+            if (this.#legacyImport === previous) this.#legacyImport = null;
+            cancellable?.set_error_if_cancelled();
+        }
+        if (!this.#legacyImport) {
+            const attempt = { fingerprint, promise: null };
+            this.#legacyImport = attempt;
+            attempt.promise = importLegacyUsage({
                 credentialsPath: this.credentialsPath,
                 credentials,
 
                 historyPath: GLib.build_filenamev([
                     this.#historyDirectory,
-                    credentials.accountFingerprint,
+                    fingerprint,
                     "usage-history.jsonl",
                 ]),
                 snapshotPath: this.snapshotPath,
                 cancellable,
             }).catch((error) => {
-                this.#legacyImportPromise = null;
+                if (this.#legacyImport === attempt) this.#legacyImport = null;
                 throw error;
             });
         }
-        await this.#legacyImportPromise;
+        await this.#legacyImport.promise;
     }
 
     async #loadHistory(credentials, cancellable) {
@@ -187,7 +202,7 @@ export class UsageService {
             };
             this.#history = history;
             history.loaded = path
-                ? readHistory(path, cancellable).then((rows) => {
+                ? this.#readAccountHistory(path, fingerprint, cancellable).then((rows) => {
                       history.rows = rows;
                   })
                 : Promise.resolve();
@@ -202,6 +217,64 @@ export class UsageService {
         cancellable?.set_error_if_cancelled();
         this.#pruneHistory(history);
         return history;
+    }
+
+    async #readAccountHistory(path, fingerprint, cancellable) {
+        if (this.#previousHistoryDirectory) {
+            await this.#recoverAliasHistory(path, fingerprint, cancellable);
+        }
+        return readHistory(path, cancellable);
+    }
+
+    async #recoverAliasHistory(path, fingerprint, cancellable) {
+        const destination = Gio.File.new_for_path(path);
+        try {
+            await callAsync(
+                destination,
+                "query_info",
+                "standard::type",
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                GLib.PRIORITY_DEFAULT,
+                cancellable,
+            );
+            return;
+        } catch (error) {
+            if (!isNotFoundError(error)) throw error;
+        }
+
+        const previousPath = GLib.build_filenamev([
+            this.#previousHistoryDirectory,
+            fingerprint,
+            "usage-history.jsonl",
+        ]);
+        const previous = await readHistory(previousPath, cancellable, false);
+        if (!previous.length) return;
+        const rows = [...new Map(previous.map((row) => [JSON.stringify(row), row])).values()];
+
+        // Stage a complete private file beside the destination. Never replace canonical history.
+        const stagingPath = `${path}.${GLib.uuid_string_random()}.tmp`;
+        const staging = Gio.File.new_for_path(stagingPath);
+        try {
+            await rewriteHistory(rows, stagingPath, cancellable);
+            await callAsync(
+                staging,
+                "move",
+                destination,
+                Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE,
+                GLib.PRIORITY_DEFAULT,
+                cancellable,
+                null,
+            );
+        } catch (error) {
+            await callAsync(staging, "delete", GLib.PRIORITY_DEFAULT, null).catch(
+                (cleanupError) => {
+                    if (!isNotFoundError(cleanupError)) {
+                        console.error("Unable to remove staged credential history", cleanupError);
+                    }
+                },
+            );
+            if (!error?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS)) throw error;
+        }
     }
 
     #pruneHistory(history) {
@@ -286,6 +359,10 @@ export class UsageService {
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
         return predict(history.rows, currentSnapshot, history.first);
     }
+}
+
+function hashPath(path) {
+    return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, path, -1);
 }
 
 function compareHistoryTimestamps(left, right) {

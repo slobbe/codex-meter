@@ -95,12 +95,12 @@ export function createActivityGridViewModel(
 
     const peak = Math.max(...blocks.map(({ value }) => value ?? 0));
     const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+    const narrowWeekday = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
     const month = new Intl.DateTimeFormat(undefined, { month: "short" });
     const gridDays = days.map(({ date, blocks }) => {
         const weekdayLabel = weekday.format(date);
-        const [label] = weekdayLabel;
         return {
-            label,
+            label: narrowWeekday.format(date),
             dateLabel: `${weekdayLabel}, ${date.getDate()} ${month.format(date)}`,
             cells: blocks.map(({ start, value }) => {
                 if (start > nowSeconds) return "future";

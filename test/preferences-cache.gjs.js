@@ -129,7 +129,6 @@ for (const startup of [false, true]) {
         Object.keys(readBankedResetSkipMinutes(settings)).length === 0,
         "Skip periods were written",
     );
-    window.emit("close-request");
     window.destroy();
     print(`ok - first cache loaded at ${startup ? "startup" : "credentials switch"}`);
 }
@@ -160,7 +159,6 @@ for (const startup of [false, true]) {
         Object.keys(readBankedResetSkipMinutes(settings)).length === 0,
         "Skip periods were written",
     );
-    window.emit("close-request");
     window.destroy();
     print(`ok - stale cache refreshed at ${startup ? "startup" : "credentials switch"}`);
 }
@@ -192,7 +190,6 @@ for (const startup of [false, true]) {
     writeAuth(path, account);
     await waitForSkipControl(row, label);
 
-    window.emit("close-request");
     window.destroy();
     print("ok - auth replacement, deletion, and recreation recheck the existing cache");
 }

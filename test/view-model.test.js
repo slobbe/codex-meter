@@ -91,6 +91,33 @@ test("panel describes each quota in display order and reports missing values as 
     }
 });
 
+test("panel describes quota pace only when bars show it", () => {
+    const snapshot = { quotas: [sessionQuota] };
+    for (const [quotaPrediction, pace] of [
+        [{ trend: "safe" }, "Pace: safe"],
+        [
+            { trend: "unsafe", estimatedLimitAt: sessionQuota.resetAt - 3600 },
+            "Pace: runs out ~1h early",
+        ],
+        [{ trend: "limit reached" }, "Quota exhausted"],
+    ]) {
+        const prediction = { quotas: { session: quotaPrediction } };
+        for (const topPanelDisplayMode of ["bars", "circular-bars", "percentages"]) {
+            const panel = createPanelBarViewModel(
+                { topPanelDisplayMode, percentDisplayMode: "used" },
+                snapshot,
+                null,
+                prediction,
+            );
+            const usage = "Session (5h): 40% used";
+            assert.equal(
+                panel.accessibleDescription,
+                topPanelDisplayMode === "percentages" ? usage : `${usage}. ${pace}`,
+            );
+        }
+    }
+});
+
 test("panel and popup bar colors follow each quota's pace rather than its usage percentage", () => {
     const fetchedAt = 1_700_000_000;
     const quotas = [

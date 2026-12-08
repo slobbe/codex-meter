@@ -339,7 +339,7 @@ msgstr "Kontingentinformationen werden geladen …"
 msgid "Refreshing…"
 msgstr "Daten werden aktualisiert …"
 
-#: src/panel/menu.js:119 src/panel/menu.js:195 src/panel/view-model.js:62
+#: src/panel/menu.js:119 src/panel/menu.js:195 src/panel/view-model.js:66
 msgid "Not refreshed yet"
 msgstr "Noch nicht aktualisiert"
 
@@ -377,8 +377,8 @@ msgstr "Aktualisieren"
 msgid "Preferences"
 msgstr "Einstellungen"
 
-#: src/panel/menu.js:286 src/panel/view-model.js:126
-#: src/panel/view-model.js:205 src/panel/view-model.js:210
+#: src/panel/menu.js:286 src/panel/view-model.js:130
+#: src/panel/view-model.js:209 src/panel/view-model.js:214
 msgid "resets in --"
 msgstr "Reset in --"
 
@@ -396,7 +396,7 @@ msgstr "Details zu »%s« anzeigen"
 msgid "Codex Usage"
 msgstr "Codex Nutzung"
 
-#: src/panel/menu.js:420 src/panel/reset-confirmation.js:22
+#: src/panel/menu.js:420 src/panel/reset-confirmation.js:23
 msgid "Usage limit reset"
 msgstr "Reset des Nutzungslimits"
 
@@ -413,57 +413,52 @@ msgstr "Verfällt in %s"
 msgid "Expiry unknown"
 msgstr "Ablaufdatum unbekannt"
 
-#: src/panel/reset-confirmation.js:35
+#: src/panel/reset-confirmation.js:36
 msgid "Granted"
 msgstr "Erhalten am"
 
-#: src/panel/reset-confirmation.js:36
+#: src/panel/reset-confirmation.js:37
 msgid "Expires"
 msgstr "Verfällt am"
 
-#: src/panel/reset-confirmation.js:46
+#: src/panel/reset-confirmation.js:47
 msgid "less than 1 minute"
 msgstr "weniger als 1 Minute"
 
-#: src/panel/reset-confirmation.js:49
+#: src/panel/reset-confirmation.js:50
 #, javascript-format
 msgid "%s window: resets in %s."
 msgstr "Nutzungszeitraum »%s«: Reset in %s."
 
-#: src/panel/reset-confirmation.js:58
+#: src/panel/reset-confirmation.js:59
 #, javascript-format
 msgid "This will consume this %s reset. This action cannot be undone"
 msgstr ""
 "Dieser Reset (Typ: %s) wird dabei verbraucht. Diese Aktion kann nicht "
 "rückgängig gemacht werden"
 
-#: src/panel/reset-confirmation.js:70 src/preferences/page.js:159
+#: src/panel/reset-confirmation.js:71 src/preferences/page.js:159
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: src/panel/reset-confirmation.js:75
+#: src/panel/reset-confirmation.js:76
 msgid "Redeem"
 msgstr "Einlösen"
 
-#: src/panel/reset-confirmation.js:75
+#: src/panel/reset-confirmation.js:76
 msgid "Redeem anyway"
 msgstr "Trotzdem einlösen"
 
-#: src/panel/reset-confirmation.js:89 src/panel/view-model.js:44
+#: src/panel/reset-confirmation.js:90 src/panel/view-model.js:44
 #, javascript-format
 msgid "%s: %s"
 msgstr "%s: %s"
-
-#. Translators: BCP 47 locale for the date and time in the confirmation dialog.
-#: src/panel/reset-confirmation.js:109
-msgid "en-GB"
-msgstr "de-DE"
 
 #: src/panel/view-model.js:13
 msgid "Loading usage"
 msgstr "Kontingentinformationen werden geladen"
 
-#: src/panel/view-model.js:13 src/panel/view-model.js:47
+#: src/panel/view-model.js:13 src/panel/view-model.js:51
 msgid "Usage unavailable"
 msgstr "Kontingentinformationen nicht verfügbar"
 
@@ -471,21 +466,21 @@ msgstr "Kontingentinformationen nicht verfügbar"
 msgid "unavailable"
 msgstr "nicht verfügbar"
 
-#: src/panel/view-model.js:61
+#: src/panel/view-model.js:65
 #, javascript-format
 msgid "Last refreshed at %s"
 msgstr "Zuletzt aktualisiert um %s"
 
-#: src/panel/view-model.js:90
+#: src/panel/view-model.js:94
 msgid "Showing cached data"
 msgstr "Zwischengespeicherte Daten werden angezeigt"
 
-#: src/panel/view-model.js:92
+#: src/panel/view-model.js:96
 #, javascript-format
 msgid "Refresh failed: %s"
 msgstr "Aktualisierung fehlgeschlagen: %s"
 
-#: src/panel/view-model.js:211
+#: src/panel/view-model.js:215
 #, javascript-format
 msgid ""
 "resets in --\n"
@@ -494,12 +489,12 @@ msgstr ""
 "Reset in --\n"
 "(%s)"
 
-#: src/panel/view-model.js:212
+#: src/panel/view-model.js:216
 #, javascript-format
 msgid "resets in %s"
 msgstr "Reset in %s"
 
-#: src/panel/view-model.js:213
+#: src/panel/view-model.js:217
 #, javascript-format
 msgid ""
 "resets in %s\n"
@@ -508,68 +503,68 @@ msgstr ""
 "Reset in %s\n"
 "(%s)"
 
-#: src/panel/view-model.js:224
+#: src/panel/view-model.js:228
 #, javascript-format
 msgid "%dd"
 msgstr "%d T."
 
-#: src/panel/view-model.js:224
+#: src/panel/view-model.js:228
 #, javascript-format
 msgid "%dd %dh"
 msgstr "%d T. %d Std."
 
-#: src/panel/view-model.js:226
+#: src/panel/view-model.js:230
 #, javascript-format
 msgid "%dh"
 msgstr "%d Std."
 
-#: src/panel/view-model.js:226
+#: src/panel/view-model.js:230
 #, javascript-format
 msgid "%dh %dm"
 msgstr "%d Std. %d Min."
 
-#: src/panel/view-model.js:227
+#: src/panel/view-model.js:231
 #, javascript-format
 msgid "%dm"
 msgstr "%d Min."
 
-#: src/panel/view-model.js:274
+#: src/panel/view-model.js:278
 msgid "Quota exhausted"
 msgstr "Kontingent aufgebraucht"
 
-#: src/panel/view-model.js:275
+#: src/panel/view-model.js:279
 msgid "Pace: safe"
 msgstr "Kontingent reicht bei aktuellem Verbrauch"
 
-#: src/panel/view-model.js:284
+#: src/panel/view-model.js:288
 #, javascript-format
 msgid "Pace: runs out ~%s early"
 msgstr "Kontingent reicht bis etwa %s vor dem Reset"
 
-#: src/panel/view-model.js:287
+#: src/panel/view-model.js:291
 #, javascript-format
 msgid "Pace: runs out in ~%s"
 msgstr "Kontingent in etwa %s aufgebraucht"
 
-#: src/panel/view-model.js:321
+#: src/panel/view-model.js:325
 #, javascript-format
 msgid "%s left"
 msgstr "%s übrig"
 
-#: src/panel/view-model.js:321
+#: src/panel/view-model.js:325
 #, javascript-format
 msgid "%s used"
 msgstr "%s verbraucht"
 
-#: src/panel/view-model.js:326
+#: src/panel/view-model.js:330
 msgid "banked"
 msgstr "zusätzlich"
 
-#: src/panel/view-model.js:327
+#: src/panel/view-model.js:331
 msgid "weekly"
 msgstr "wöchentlich"
 
-#: src/panel/view-model.js:328
+#: src/panel/view-model.js:332
 msgid "usage limit"
 msgstr "Nutzungsgrenze"
 

@@ -146,27 +146,24 @@ try {
     }
     GLib.file_set_contents(path, jsonl(first, second));
 
-    const append = Gio.File.prototype.append_to_async;
+    const append = Gio.File.prototype.append_to_finish;
     const newFromBytes = GLib.Bytes.new_from_bytes;
     try {
         // The static constructor exists only since GLib 2.88. Simulate GNOME 45 to 49.
         GLib.Bytes.new_from_bytes = undefined;
-        Gio.File.prototype.append_to_async = async function (...args) {
-            const stream = await append.apply(this, args);
-            return {
-                write_bytes_async(bytes, ...options) {
-                    const chunk = new GLib.Bytes(
-                        bytes.get_data().subarray(0, Math.min(7, bytes.get_size())),
-                    );
-                    return stream.write_bytes_async(chunk, ...options);
-                },
-                close_async: (...options) => stream.close_async(...options),
+        Gio.File.prototype.append_to_finish = function (result) {
+            const stream = append.call(this, result);
+            const write = stream.write_bytes_async.bind(stream);
+            stream.write_bytes_async = (bytes, ...args) => {
+                const chunk = new GLib.Bytes(bytes.get_data().subarray(0, 7));
+                write(chunk, ...args);
             };
+            return stream;
         };
         await appendHistoryRow(first, path);
         assertEqual(await readFile(path), jsonl(first, second, first), "Short writes lost bytes");
     } finally {
-        Gio.File.prototype.append_to_async = append;
+        Gio.File.prototype.append_to_finish = append;
         GLib.Bytes.new_from_bytes = newFromBytes;
     }
 
@@ -177,7 +174,7 @@ try {
             Gio.IOErrorEnum.PERMISSION_DENIED,
             "Permission denied",
         );
-        Gio.File.prototype.read_async = async () => {
+        Gio.File.prototype.read_async = () => {
             throw failure;
         };
         let cause;

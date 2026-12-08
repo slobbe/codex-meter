@@ -76,8 +76,21 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         if (signal !== 'destroy') throw new Error('Unexpected signal: ' + signal);
     }
 `)}`;
+const glibStubUrl = `data:text/javascript,${encodeURIComponent(`
+    export default { DateTime: {
+        new_from_unix_local(seconds) {
+            return { format: () => new Date(seconds * 1000).toISOString() };
+        },
+    } };
+`)}`;
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+        if (
+            specifier === "gi://GLib" &&
+            context.parentURL?.endsWith("/reset-confirmation-date.js")
+        ) {
+            return { url: glibStubUrl, shortCircuit: true };
+        }
         if (specifier.endsWith("/i18n.js")) return nextResolve(specifier, context);
         if (context.parentURL === indicatorUrl && specifier === "./reset-confirmation.js") {
             return nextResolve(specifier, context);
@@ -155,8 +168,8 @@ test("confirmation shows the reset title, details, and warning before redeeming"
     assert.equal(details[0].text, "A banked reset for your usage limits.");
     assert.equal(details[0].style_class, "cx-reset-dialog-description");
     assert.equal(details[0].clutter_text.line_wrap, true);
-    assert.match(details[1].text, /^Granted: \d{2} Jan 2030, \d{2}:\d{2}$/);
-    assert.match(details[2].text, /^Expires: \d{2} Feb 2030, \d{2}:\d{2}$/);
+    assert.equal(details[1].text, "Granted: 2030-01-15T12:00:00.000Z");
+    assert.equal(details[2].text, "Expires: 2030-02-15T12:00:00.000Z");
     assert.equal(
         content.children[2].text,
         "This will consume this usage limit reset. This action cannot be undone",

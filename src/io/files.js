@@ -1,28 +1,7 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import { getStorageRoot } from "./paths.js";
-
-Gio._promisify(Gio.File.prototype, "load_contents_async");
-
-Gio._promisify(Gio.File.prototype, "read_async");
-
-Gio._promisify(Gio.File.prototype, "replace_contents_async");
-
-Gio._promisify(Gio.File.prototype, "append_to_async");
-
-Gio._promisify(Gio.File.prototype, "make_directory_async");
-
-Gio._promisify(Gio.File.prototype, "query_info_async");
-
-Gio._promisify(Gio.File.prototype, "set_attributes_async");
-
-Gio._promisify(Gio.InputStream.prototype, "read_bytes_async");
-
-Gio._promisify(Gio.InputStream.prototype, "close_async");
-
-Gio._promisify(Gio.OutputStream.prototype, "write_bytes_async");
-
-Gio._promisify(Gio.OutputStream.prototype, "close_async");
+import { callAsync } from "./async.js";
 
 const PRIVATE_DIR_MODE = 0o700;
 
@@ -44,7 +23,14 @@ export function isNotFoundError(error) {
 
 async function queryIfExists(file, attributes, flags, cancellable) {
     try {
-        return await file.query_info_async(attributes, flags, GLib.PRIORITY_DEFAULT, cancellable);
+        return await callAsync(
+            file,
+            "query_info",
+            attributes,
+            flags,
+            GLib.PRIORITY_DEFAULT,
+            cancellable,
+        );
     } catch (error) {
         if (isNotFoundError(error)) return null;
         throw error;
@@ -56,7 +42,7 @@ async function setMode(file, currentInfo, mode, cancellable) {
     if ((currentInfo.get_attribute_uint32("unix::mode") & 0o7777) === mode) return;
     const info = new Gio.FileInfo();
     info.set_attribute_uint32("unix::mode", mode);
-    await file.set_attributes_async(info, NOFOLLOW, GLib.PRIORITY_DEFAULT, cancellable);
+    await callAsync(file, "set_attributes", info, NOFOLLOW, GLib.PRIORITY_DEFAULT, cancellable);
     cancellable?.set_error_if_cancelled();
 }
 
@@ -73,12 +59,19 @@ async function ensureDirectory(dir, root, cancellable) {
     if (!info) {
         if (base && parent) await ensureDirectory(parent, root, cancellable);
         try {
-            await dir.make_directory_async(GLib.PRIORITY_DEFAULT, cancellable);
+            await callAsync(dir, "make_directory", GLib.PRIORITY_DEFAULT, cancellable);
             created = true;
         } catch (error) {
             if (!isIoError(error, Gio.IOErrorEnum.EXISTS)) throw error;
         }
-        info = await dir.query_info_async(attributes, flags, GLib.PRIORITY_DEFAULT, cancellable);
+        info = await callAsync(
+            dir,
+            "query_info",
+            attributes,
+            flags,
+            GLib.PRIORITY_DEFAULT,
+            cancellable,
+        );
     }
     if (info.get_file_type() !== Gio.FileType.DIRECTORY) {
         throw new Error(`Not a safe storage directory: ${dir.get_path()}`);
@@ -118,7 +111,7 @@ async function withStream(stream, operation) {
         throw error;
     } finally {
         try {
-            await stream.close_async(GLib.PRIORITY_DEFAULT, null);
+            await callAsync(stream, "close", GLib.PRIORITY_DEFAULT, null);
         } catch (error) {
             if (!failed) throw error;
         }
@@ -127,12 +120,12 @@ async function withStream(stream, operation) {
 
 async function needsLineSeparator(file, cancellable) {
     // A torn row must not merge with the next append. Inspect only the final byte.
-    const stream = await file.read_async(GLib.PRIORITY_DEFAULT, cancellable);
+    const stream = await callAsync(file, "read", GLib.PRIORITY_DEFAULT, cancellable);
     return withStream(stream, async () => {
         stream.seek(0, GLib.SeekType.END, cancellable);
         if (stream.tell() === 0) return false;
         stream.seek(-1, GLib.SeekType.END, cancellable);
-        const last = await stream.read_bytes_async(1, GLib.PRIORITY_DEFAULT, cancellable);
+        const last = await callAsync(stream, "read_bytes", 1, GLib.PRIORITY_DEFAULT, cancellable);
         return last.get_size() > 0 && last.get_data()[0] !== 0x0a;
     });
 }
@@ -141,7 +134,7 @@ export async function readFile(path, cancellable = null) {
     try {
         cancellable?.set_error_if_cancelled();
         const file = Gio.File.new_for_path(path);
-        const [contents] = await file.load_contents_async(cancellable);
+        const [, contents] = await callAsync(file, "load_contents", cancellable);
         cancellable?.set_error_if_cancelled();
         return new TextDecoder("utf-8").decode(contents);
     } catch (error) {
@@ -157,10 +150,12 @@ export async function readFileChunks(path, onChunk, cancellable = null) {
     try {
         cancellable?.set_error_if_cancelled();
         const file = Gio.File.new_for_path(path);
-        const stream = await file.read_async(GLib.PRIORITY_DEFAULT, cancellable);
+        const stream = await callAsync(file, "read", GLib.PRIORITY_DEFAULT, cancellable);
         await withStream(stream, async () => {
             while (true) {
-                const bytes = await stream.read_bytes_async(
+                const bytes = await callAsync(
+                    stream,
+                    "read_bytes",
                     64 * 1024,
                     GLib.PRIORITY_DEFAULT,
                     cancellable,
@@ -186,7 +181,9 @@ export async function writeFile(path, text, cancellable = null) {
         await ensureDirectory(file.get_parent(), getStorageRoot(file), cancellable);
         await writableFileInfo(file, cancellable);
         const bytes = new TextEncoder().encode(text);
-        await file.replace_contents_async(
+        await callAsync(
+            file,
+            "replace_contents",
             bytes,
             null,
             false,
@@ -213,7 +210,9 @@ export async function appendFile(path, line, cancellable = null) {
         const text = line.endsWith("\n") ? line : `${line}\n`;
         const encoded = new TextEncoder().encode(prefix + text);
         const bytes = new GLib.Bytes(encoded);
-        const stream = await file.append_to_async(
+        const stream = await callAsync(
+            file,
+            "append_to",
             Gio.FileCreateFlags.PRIVATE,
             GLib.PRIORITY_DEFAULT,
             cancellable,
@@ -225,7 +224,9 @@ export async function appendFile(path, line, cancellable = null) {
                 cancellable?.set_error_if_cancelled();
                 // GLib.Bytes.new_from_bytes is a static constructor only since GLib 2.88.
                 const remaining = offset === 0 ? bytes : new GLib.Bytes(encoded.subarray(offset));
-                const written = await stream.write_bytes_async(
+                const written = await callAsync(
+                    stream,
+                    "write_bytes",
                     remaining,
                     GLib.PRIORITY_DEFAULT,
                     cancellable,

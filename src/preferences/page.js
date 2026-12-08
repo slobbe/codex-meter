@@ -11,6 +11,7 @@ import {
     sortUsageQuotas,
 } from "../codex/usage/model.js";
 import { UsageService } from "../codex/usage/service.js";
+import { callAsync } from "../io/async.js";
 import { formatDescription } from "./about-content.js";
 import {
     DEFAULT_CREDENTIALS_PATH,
@@ -29,6 +30,20 @@ import {
     SETTINGS_USAGE_NOTIFICATION_THRESHOLD,
 } from "./settings.js";
 
+/**
+ * @param {Gtk.Window} window
+ * @param {() => void} cleanup
+ */
+export function onWindowRemoved(window, cleanup) {
+    // A close request can be stopped. Wait until GTK removes the window.
+    const toplevels = Gtk.Window.get_toplevels();
+    const signalId = toplevels.connect("items-changed", (_list, _position, removed) => {
+        if (!removed || Gtk.Window.list_toplevels().includes(window)) return;
+        toplevels.disconnect(signalId);
+        cleanup();
+    });
+}
+
 /** @param {() => {version: string, markup: string} | null} getReleaseNotes */
 export function createPreferencesPage(settings, metadata, window, getReleaseNotes = () => null) {
     migrateSettings(settings);
@@ -45,13 +60,12 @@ export function createPreferencesPage(settings, metadata, window, getReleaseNote
     const credentials = createCredentialsGroup(settings, settingsSignalIds, window);
     page.add(credentials.group);
     page.add(createFooterGroup(metadata, window, getReleaseNotes));
-    window.connect("close-request", () => {
+    onWindowRemoved(window, () => {
         credentials.cleanup();
         bankedResets.cleanup();
         for (const id of settingsSignalIds.splice(0)) {
             settings.disconnect(id);
         }
-        return false;
     });
     return page;
 }
@@ -276,13 +290,14 @@ function watchUsageWindowCache(settings, settingsSignalIds, setQuotas) {
         }
         const file = Gio.File.new_for_path(service.snapshotPath);
         const exists = (directory) =>
-            directory
-                .query_info_async(
-                    "standard::type",
-                    Gio.FileQueryInfoFlags.NONE,
-                    GLib.PRIORITY_DEFAULT,
-                    scope,
-                )
+            callAsync(
+                directory,
+                "query_info",
+                "standard::type",
+                Gio.FileQueryInfoFlags.NONE,
+                GLib.PRIORITY_DEFAULT,
+                scope,
+            )
                 .then(() => true)
                 .catch((error) => {
                     if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND)) return false;

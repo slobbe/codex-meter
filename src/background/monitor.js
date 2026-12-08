@@ -30,7 +30,7 @@ import {
 import { formatRefreshFailure } from "./refresh-error-message.js";
 
 const BANKED_RESET_BACKGROUND_REFRESH_SECONDS = 20 * 60;
-const BANKED_RESET_POPUP_COOLDOWN_MS = 5 * 60 * 1000;
+const BANKED_RESET_POPUP_COOLDOWN_US = 5 * 60 * 1_000_000;
 
 const AUTO_APPLY_BANKED_RESET_WINDOW_MS = 60 * 60 * 1000;
 const ACCOUNT_EXHAUSTION = Symbol("account exhaustion");
@@ -90,6 +90,8 @@ export class CodexMonitor {
         this._nextExpiryRefresh = Infinity;
         this._refreshPromise = null;
         this._refreshCancellable = null;
+        this._lastUsageCredentials = null;
+        this._usageUnauthorized = false;
         this._usageResetGeneration = 0;
         this._deferredUsageResets = [];
         this._snapshot = null;
@@ -150,7 +152,9 @@ export class CodexMonitor {
                 this._usageService.credentialsPath,
             ).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, this._lifecycleCancellable);
             this._credentialsMonitorId = this._credentialsMonitor.connect("changed", () => {
-                void this._readAccount(this._lifecycleCancellable).catch(() => {});
+                void this._readAccount(this._lifecycleCancellable)
+                    .then(() => this._refreshUsageAfterCredentialsChange())
+                    .catch(() => {});
             });
         } catch (_error) {
             // Request boundaries still check the credentials if a file monitor is unavailable.
@@ -310,6 +314,7 @@ export class CodexMonitor {
         if (this._lifecycleCancellable.is_cancelled()) return;
         if (this._refreshPromise) return await this._refreshPromise;
         this._refreshCancellable = new Gio.Cancellable();
+        this._refreshCredentials = null;
         this._refreshPromise = this._refreshUsageOnce(
             this._refreshCancellable,
             expectedCredentials,
@@ -320,6 +325,7 @@ export class CodexMonitor {
             // Release the refresh promise before redemption requests its own fresh usage.
             this._refreshPromise = null;
             this._refreshCancellable = null;
+            this._refreshCredentials = null;
         }
     }
 
@@ -351,11 +357,11 @@ export class CodexMonitor {
                 ) {
                     return null;
                 }
-                const now = Date.now();
+                const now = GLib.get_monotonic_time();
                 if (
                     !request.force &&
                     this._bankedResetRefreshAttemptAt !== null &&
-                    now - this._bankedResetRefreshAttemptAt < BANKED_RESET_POPUP_COOLDOWN_MS
+                    now - this._bankedResetRefreshAttemptAt < BANKED_RESET_POPUP_COOLDOWN_US
                 )
                     return this._bankedResetSnapshot;
                 // Failed requests also cool down popup requests; default callers always refresh.
@@ -534,6 +540,9 @@ export class CodexMonitor {
                 (!consume && (!failure || automatic?.cancellable.is_cancelled()))
             )
                 return;
+            if (!failure && hasSameCodexAccount(credentials, this._accountCredentials)) {
+                this._invalidateBankedResetInventory();
+            }
             const current = await this._readAccount(consumeCancellable).catch(() => null);
             if (consumeCancellable.is_cancelled()) return;
             const sameAccount =
@@ -652,16 +661,48 @@ export class CodexMonitor {
         }
     }
 
+    async _refreshUsageAfterCredentialsChange() {
+        if (!this._usageScheduleStarted || this._lifecycleCancellable.is_cancelled()) return;
+        if (this._refreshPromise) {
+            const pendingCredentials = this._refreshCredentials;
+            if (
+                pendingCredentials &&
+                !hasSameCodexAccount(pendingCredentials, this._accountCredentials)
+            ) {
+                this._refreshCancellable.cancel();
+            }
+            await this._refreshPromise;
+        }
+        const credentials = this._accountCredentials;
+        if (
+            credentials &&
+            (!hasSameCodexAccount(this._lastUsageCredentials, credentials) ||
+                (this._usageUnauthorized &&
+                    this._lastUsageCredentials?.accessToken !== credentials.accessToken))
+        ) {
+            await this.refreshUsage({ expectedCredentials: credentials });
+        }
+    }
+
     _setAccount(credentials) {
-        const changed =
-            this._accountCredentials && !hasSameCodexAccount(this._accountCredentials, credentials);
+        const previous = this._accountCredentials;
+        const changed = previous && !hasSameCodexAccount(previous, credentials);
         this._accountCredentials = credentials;
         this._usageNotificationState.credentials = credentials;
-        if (!changed) return;
+        if (!changed) {
+            if (!previous && credentials && this._errorMessage) {
+                this._errorMessage = null;
+                this._emitChange();
+            }
+            return;
+        }
 
+        this._lastUsageCredentials = null;
+        this._usageUnauthorized = false;
         this._snapshot = null;
         this._prediction = null;
         this._history = [];
+        this._errorMessage = null;
         this._cachedFailureMessage = null;
         this._bankedResetSnapshot = null;
         this._bankedResetCredentials = null;
@@ -735,17 +776,32 @@ export class CodexMonitor {
 
     async _refreshUsageOnce(cancellable = this._lifecycleCancellable, expectedCredentials = null) {
         const resetGeneration = this._usageResetGeneration;
+        let credentials = null;
         try {
             if (this._lifecycleCancellable.is_cancelled()) return;
-            const credentials = await this._readAccount(cancellable);
+            credentials = await this._readAccount(cancellable);
+            cancellable.set_error_if_cancelled();
             if (
                 !hasSameCodexAccount(credentials, this._accountCredentials) ||
                 (expectedCredentials && !hasSameCodexAccount(expectedCredentials, credentials))
             )
                 return;
+            this._refreshCredentials = credentials;
+            const recovering =
+                !this._lastUsageCredentials ||
+                (this._usageUnauthorized &&
+                    this._lastUsageCredentials.accessToken !== credentials.accessToken);
+            this._lastUsageCredentials = credentials;
+            this._usageUnauthorized = false;
+            if (recovering && (this._errorMessage || this._cachedFailureMessage)) {
+                this._errorMessage = null;
+                this._cachedFailureMessage = null;
+                this._emitChange();
+            }
             const recheck = this._bankedResetRecheckFor(credentials);
             const snapshot = await this._usageService.refresh({ cancellable, credentials });
             if (this._lifecycleCancellable.is_cancelled()) return;
+            cancellable.set_error_if_cancelled();
             if (!hasSameCodexAccount(credentials, this._accountCredentials)) return;
             this._snapshot = snapshot;
             await this._loadHistory(cancellable, credentials);
@@ -761,7 +817,14 @@ export class CodexMonitor {
             this._notifyUsage(snapshot, resetGeneration === this._usageResetGeneration);
             return snapshot;
         } catch (error) {
-            if (this._lifecycleCancellable.is_cancelled() || isCancellationError(error)) return;
+            if (
+                cancellable.is_cancelled() ||
+                this._lifecycleCancellable.is_cancelled() ||
+                isCancellationError(error)
+            )
+                return;
+            this._lastUsageCredentials = credentials;
+            this._usageUnauthorized = isCodexError(error) && error.kind === "unauthorized";
             const failureMessage = formatRefreshFailure(error);
             await this._readAccount(cancellable).catch(() => {});
             if (this._lifecycleCancellable.is_cancelled() || cancellable?.is_cancelled()) return;
@@ -772,7 +835,7 @@ export class CodexMonitor {
                 const loadedCachedSnapshot =
                     !this._lifecycleCancellable.is_cancelled() &&
                     (await this._loadCachedSnapshotAfterFailure(cancellable));
-                if (this._lifecycleCancellable.is_cancelled()) return;
+                if (this._lifecycleCancellable.is_cancelled() || cancellable.is_cancelled()) return;
                 if (loadedCachedSnapshot) {
                     this._errorMessage = null;
                     this._cachedFailureMessage = failureMessage;

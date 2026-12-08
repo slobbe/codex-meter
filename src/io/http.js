@@ -5,6 +5,7 @@ import GObject from "gi://GObject";
 import { CodexError } from "../codex/error.js";
 import Soup from "gi://Soup";
 import { isCancellationError } from "./files.js";
+import { callAsync } from "./async.js";
 
 const SOCKET_TIMEOUT_SECONDS = 15;
 const TRANSFER_TIMEOUT_MS = 15_000;
@@ -14,8 +15,6 @@ const MAX_ERROR_BODY_LENGTH = 512;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 const READ_CHUNK_BYTES = 64 * 1024;
-
-Gio._promisify(Soup.Session.prototype, "send_async");
 
 let sharedSession = null;
 
@@ -65,7 +64,13 @@ async function readResponse(stream, cancellable) {
     // Soup applies its content decoder before returning this stream.
     while (true) {
         const count = Math.min(READ_CHUNK_BYTES, MAX_RESPONSE_BYTES - length + 1);
-        const bytes = await stream.read_bytes_async(count, GLib.PRIORITY_DEFAULT, cancellable);
+        const bytes = await callAsync(
+            stream,
+            "read_bytes",
+            count,
+            GLib.PRIORITY_DEFAULT,
+            cancellable,
+        );
         cancellable?.set_error_if_cancelled();
         const size = bytes.get_size();
         if (size === 0) break;
@@ -133,7 +138,7 @@ export async function fetchJson(url, config, options = {}) {
                     cancellable.cancel();
                 });
             }
-            stream = await session.send_async(message, GLib.PRIORITY_DEFAULT, cancellable);
+            stream = await callAsync(session, "send", message, GLib.PRIORITY_DEFAULT, cancellable);
             data = await readResponse(stream, cancellable);
             bodyComplete = data !== null;
         } catch (error) {
@@ -188,7 +193,7 @@ export async function fetchJson(url, config, options = {}) {
         if (ownsSession) session.abort();
         if (stream) {
             try {
-                await stream.close_async(GLib.PRIORITY_DEFAULT, null);
+                await callAsync(stream, "close", GLib.PRIORITY_DEFAULT, null);
             } catch (_error) {
                 // Cleanup must not replace the request result.
             }

@@ -75,6 +75,21 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const dialogs = [];
     export const aboutWindows = [];
 
+    export const windows = new Set();
+    const toplevelHandlers = new Set();
+    export const toplevels = {
+        connect(signal, callback) {
+            if (signal !== "items-changed") throw new Error(signal);
+            toplevelHandlers.add(callback);
+            return callback;
+        },
+        disconnect(callback) { toplevelHandlers.delete(callback); },
+        removeWindow(window) {
+            if (!windows.delete(window)) return;
+            for (const callback of [...toplevelHandlers]) callback(this, 0, 1, 0);
+        },
+    };
+
     export const fileMonitors = new Map();
     class FileMonitor extends Widget {
         cancel() { this.cancelled = true; }
@@ -107,7 +122,10 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
             get_path: () => path,
             get_parent: () => fileForPath(path.slice(0, path.lastIndexOf("/"))),
             equal: other => path === other.get_path(),
-            query_info_async: async () => ({}),
+            query_info_async(_attributes, _flags, _priority, _cancellable, callback) {
+                queueMicrotask(() => callback(this, {}));
+            },
+            query_info_finish: (result) => result,
             monitor_directory: monitorPath,
             monitor_file: monitorPath,
         };
@@ -120,6 +138,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
             constructor(type, value) { this.type = type; this.value = value; }
             deep_unpack() { return this.value; }
         },
+        Window: { get_toplevels: () => toplevels, list_toplevels: () => [...windows] },
         Button: Widget, Image: Widget, FileChooserNative, AboutWindow,
         License: { GPL_3_0: 9 },
         FileFilter: class extends Widget {
@@ -146,7 +165,14 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
     }
 `)}`;
-const { default: toolkit, dialogs, aboutWindows, fileMonitors } = await import(stubUrl);
+const {
+    default: toolkit,
+    dialogs,
+    aboutWindows,
+    fileMonitors,
+    windows,
+    toplevels,
+} = await import(stubUrl);
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
         if (context.parentURL === pageUrl && specifier === "../codex/auth/auth.js") {
@@ -299,7 +325,7 @@ function settingsFixture(values = {}) {
 }
 function windowFixture() {
     const signals = {};
-    return {
+    const window = {
         children: [],
         get_display: () => null,
         add(page) {
@@ -309,9 +335,16 @@ function windowFixture() {
             (signals[signal] ??= []).push(callback);
         },
         close() {
-            return signals["close-request"].map((callback) => callback()).some(Boolean);
+            if (signals["close-request"]?.some((callback) => callback())) return true;
+            this.destroy();
+            return false;
+        },
+        destroy() {
+            toplevels.removeWindow(this);
         },
     };
+    windows.add(window);
+    return window;
 }
 const metadata = {
     name: "Codex Meter",
@@ -547,7 +580,7 @@ test("locked credentials cannot be edited and rejected changes show an error", a
     window.close();
 });
 
-test("closing preferences destroys the credentials chooser and prevents late writes", () => {
+test("a stopped close keeps the chooser open and direct destroy prevents late writes", () => {
     const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/custom.json" });
     const window = windowFixture();
     const page = createPreferencesPage(settings, metadata, window);
@@ -558,7 +591,12 @@ test("closing preferences destroys the credentials chooser and prevents late wri
     const dialog = dialogs.at(-1);
     const lateResponse = dialog.signals.response;
     dialog.file = toolkit.File.new_for_path("/tmp/late.json");
-    assert.equal(window.close(), false);
+    window.connect("close-request", () => true);
+    assert.equal(window.close(), true);
+    assert.notEqual(dialog.destroyed, true);
+    assert.ok(settings.signals.size > 0);
+
+    window.destroy();
     assert.equal(dialog.destroyed, true);
     assert.deepEqual(dialog.signals, {});
     assert.deepEqual(browse.signals, {});
@@ -571,7 +609,6 @@ test("closing preferences destroys the credentials chooser and prevents late wri
     assert.deepEqual(settings.writes, []);
     assert.deepEqual(settings.resets, []);
     assert.equal(dialogs.length, count);
-    assert.equal(window.close(), false);
 });
 
 test("credentials selection validates before saving and shows safe inline errors", async (t) => {
@@ -1282,7 +1319,7 @@ test("switching credentials again or closing the window cancels usage cache work
     );
 
     currentAuthMonitor.emit("changed");
-    window.close();
+    window.destroy();
     assert.equal(reads[2].cancellable.is_cancelled(), true);
     for (const monitor of [currentMonitor, currentAuthMonitor]) {
         assert.equal(monitor.cancelled, true);

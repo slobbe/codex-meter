@@ -244,12 +244,11 @@ function testAccountReplacementWithdrawsAlertsBeforePublishing() {
         "missing credentials withdraw before publishing",
     );
     monitor._setAccount(null);
+    assertEqual(events.length, 4, "repeated missing credentials do not invalidate again");
+    monitor._errorMessage = "Sign in required";
     monitor._setAccount(second);
-    assertEqual(
-        events.length,
-        4,
-        "repeated missing credentials and recovery do not invalidate again",
-    );
+    assertEqual(monitor.state.errorMessage, null, "valid credentials clear the sign-in error");
+    assertEqual(events.length, 5, "recovery publishes without withdrawing alerts again");
 }
 
 async function testBackgroundSourceLifecycle() {

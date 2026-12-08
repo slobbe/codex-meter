@@ -1,5 +1,14 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
+import Soup from "gi://Soup";
+
+const nativeMethods = [
+    [Gio.File.prototype, "load_contents_async"],
+    [Gio.File.prototype, "query_info_async"],
+    [Gio.InputStream.prototype, "read_bytes_async"],
+    [Gio.OutputStream.prototype, "close_async"],
+    [Soup.Session.prototype, "send_async"],
+].map(([prototype, method]) => [prototype, method, prototype[method]]);
 const directory = GLib.dir_make_tmp("codex-meter-cancellation-XXXXXX");
 const stateBase = Gio.File.new_for_path(GLib.build_filenamev([directory, "state"]));
 const stateLink = Gio.File.new_for_path(GLib.build_filenamev([directory, "state-link"]));
@@ -19,6 +28,10 @@ const { appendHistoryRow, readHistory, rewriteHistory } =
 const { listCodexBankedResets, redeemCodexBankedReset } =
     await import("../src/codex/banked-resets/api.js");
 const { refreshCodexUsage } = await import("../src/codex/usage/api.js");
+for (const [prototype, method, original] of nativeMethods) {
+    if (prototype[method] !== original) throw new Error(`Import replaced ${method}`);
+}
+
 const path = GLib.build_filenamev([directory, "missing", "file.json"]);
 const cancellable = new Gio.Cancellable();
 cancellable.cancel();
@@ -57,41 +70,54 @@ async function testInFlightCancellationPreservation() {
         "cancelled I/O",
     );
     const load = Gio.File.prototype.load_contents_async;
-    const open = Gio.File.prototype.read_async;
+    const open = Gio.File.prototype.read_finish;
     const replace = Gio.File.prototype.replace_contents_async;
-    const append = Gio.File.prototype.append_to_async;
+    const append = Gio.File.prototype.append_to_finish;
     const fileTest = GLib.file_test;
     let closed = 0;
-    const close = async (_priority, cleanupCancellable) => {
+    const close = (_priority, cleanupCancellable, callback) => {
         if (cleanupCancellable !== null) throw new Error("Cleanup must not be cancelled");
         closed++;
-        throw new Error("Secondary close failure");
+        callback(null, null);
     };
     const localPath = GLib.build_filenamev([directory, "file.json"]);
     try {
-        Gio.File.prototype.load_contents_async = async () => {
+        Gio.File.prototype.load_contents_async = () => {
             throw original;
         };
-        Gio.File.prototype.replace_contents_async = async () => {
+        Gio.File.prototype.replace_contents_async = () => {
             throw original;
         };
-        Gio.File.prototype.read_async = async () => ({
-            async read_bytes_async() {
+        Gio.File.prototype.read_finish = () => ({
+            read_bytes_async(_count, _priority, _cancellable, callback) {
+                callback(this, null);
+            },
+            read_bytes_finish() {
                 throw original;
             },
             close_async: close,
+            close_finish() {
+                throw new Error("Secondary close failure");
+            },
         });
-        Gio.File.prototype.append_to_async = async () => ({
-            async write_bytes_async() {
+        Gio.File.prototype.append_to_finish = () => ({
+            write_bytes_async(_bytes, _priority, _cancellable, callback) {
+                callback(this, null);
+            },
+            write_bytes_finish() {
                 throw original;
             },
             close_async: close,
+            close_finish() {
+                throw new Error("Secondary close failure");
+            },
         });
+        GLib.file_set_contents(localPath, "");
         GLib.file_test = () => true;
         for (const operation of [
             () => readFile(localPath),
             () => writeFile(localPath, "text"),
-            () => appendFile(localPath, "text"),
+            () => appendFile(`${localPath}.append`, "text"),
             () => getCodexCredentials(),
             () => getCodexCredentials(null, localPath),
             () => readSnapshot(),
@@ -103,9 +129,13 @@ async function testInFlightCancellationPreservation() {
         console.log("Passed in-flight cancellation identity and stream cleanup checks.");
     } finally {
         Gio.File.prototype.load_contents_async = load;
-        Gio.File.prototype.read_async = open;
+        Gio.File.prototype.read_finish = open;
         Gio.File.prototype.replace_contents_async = replace;
-        Gio.File.prototype.append_to_async = append;
+        Gio.File.prototype.append_to_finish = append;
+        for (const target of [localPath, `${localPath}.append`]) {
+            const file = Gio.File.new_for_path(target);
+            if (file.query_exists(null)) file.delete(null);
+        }
         GLib.file_test = fileTest;
     }
 }
@@ -257,8 +287,8 @@ async function testMetadataCancellation() {
             for (const operation of [writeFile, appendFile]) {
                 const active = new Gio.Cancellable();
                 let called = false;
-                Gio.File.prototype[method] = async function (...args) {
-                    if (args.at(-1) !== active) throw new Error(`${method} lost cancellation`);
+                Gio.File.prototype[method] = function (...args) {
+                    if (args.at(-2) !== active) throw new Error(`${method} lost cancellation`);
                     called = true;
                     throw original;
                 };
@@ -280,8 +310,8 @@ async function testMetadataCancellation() {
         GLib.file_set_contents(localPath, "existing\n");
         setFileMode(file, 0o644);
         const active = new Gio.Cancellable();
-        Gio.File.prototype.set_attributes_async = async function (...args) {
-            if (args.at(-1) !== active) throw new Error("chmod lost cancellation");
+        Gio.File.prototype.set_attributes_async = function (...args) {
+            if (args.at(-2) !== active) throw new Error("chmod lost cancellation");
             if (this.get_path() === localPath) throw original;
             return setAttributes.apply(this, args);
         };
@@ -296,8 +326,12 @@ async function testMetadataCancellation() {
 
 async function testAsyncAuthErrors() {
     const load = Gio.File.prototype.load_contents_async;
+    const finish = Gio.File.prototype.load_contents_finish;
     const fileTest = GLib.file_test;
     try {
+        Gio.File.prototype.load_contents_async = function (_cancellable, callback) {
+            callback(this, null);
+        };
         GLib.file_test = () => {
             throw new Error("Auth must not synchronously check existence");
         };
@@ -305,7 +339,7 @@ async function testAsyncAuthErrors() {
             [Gio.IOErrorEnum.NOT_FOUND, "Codex auth file is missing."],
             [Gio.IOErrorEnum.PERMISSION_DENIED, "Codex auth file could not be read."],
         ]) {
-            Gio.File.prototype.load_contents_async = async () => {
+            Gio.File.prototype.load_contents_finish = () => {
                 throw new GLib.Error(Gio.io_error_quark(), code, "private-credential-content");
             };
             let caught = false;
@@ -332,7 +366,7 @@ async function testAsyncAuthErrors() {
             ["{", "Codex auth file contains invalid JSON."],
             ["{}", "Codex access token is missing or invalid."],
         ]) {
-            Gio.File.prototype.load_contents_async = async () => [new TextEncoder().encode(text)];
+            Gio.File.prototype.load_contents_finish = () => [true, new TextEncoder().encode(text)];
             let caught = false;
             try {
                 await getCodexCredentials();
@@ -342,7 +376,8 @@ async function testAsyncAuthErrors() {
             }
             if (!caught) throw new Error("Invalid auth data was accepted");
         }
-        Gio.File.prototype.load_contents_async = async () => [
+        Gio.File.prototype.load_contents_finish = () => [
+            true,
             new TextEncoder().encode('{"tokens":{"access_token":" fake-token "}}'),
         ];
         if ((await getCodexCredentials()).accessToken !== "fake-token") {
@@ -351,6 +386,7 @@ async function testAsyncAuthErrors() {
         console.log("Passed asynchronous auth read errors and credential validation checks.");
     } finally {
         Gio.File.prototype.load_contents_async = load;
+        Gio.File.prototype.load_contents_finish = finish;
         GLib.file_test = fileTest;
     }
 }

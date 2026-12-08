@@ -22,6 +22,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Fixed redeemed resets still appearing available when the next refresh fails.
+- Refreshed usage after sign-in even when periodic updates are off.
+- Kept usage history together for equivalent credentials paths.
+- Resumed interrupted history imports when the original account returns.
+- Included quota pace in the screen reader description of panel bars.
+- Used regional date and time formats in reset confirmations.
+- Fixed activity grid weekday headings in languages such as Chinese.
+- Fixed delayed reset inventory updates after the system clock moves back.
 - Fixed repeated usage alerts when the reset time changes by one second.
 - Fixed missing usage alerts after the account changes in an inactive credentials file.
 - Displayed link text without Markdown syntax or URLs in “What’s New”.

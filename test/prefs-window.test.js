@@ -4,7 +4,11 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 const prefsUrl = new URL("../src/prefs.js", import.meta.url).href;
+const pageUrl = new URL("../src/preferences/page.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
+    export { onWindowRemoved } from ${JSON.stringify(pageUrl)};
+    export const getCodexCredentials = () => {};
+    export class UsageService {}
     export const changelog = { read: async () => "" };
     export const readFile = (...args) => changelog.read(...args);
 
@@ -26,8 +30,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         },
         disconnect(callback) { this.handlers.delete(callback); },
         remove(window) {
-            this.windows.delete(window);
-            for (const callback of this.handlers) callback(this, 0, 1, 0);
+            if (!this.windows.delete(window)) return;
+            for (const callback of [...this.handlers]) callback(this, 0, 1, 0);
         },
     };
     export default {
@@ -45,6 +49,13 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+        if (
+            context.parentURL === pageUrl &&
+            (specifier.startsWith("gi://") ||
+                ["../codex/auth/auth.js", "../codex/usage/service.js"].includes(specifier))
+        ) {
+            return { url: stubUrl, shortCircuit: true };
+        }
         if (
             context.parentURL === prefsUrl &&
             (specifier.startsWith("gi://") ||
@@ -74,12 +85,16 @@ function fixture() {
         add(page) {
             this.pages.push(page);
         },
-        connect(signal, callback) {
-            assert.equal(signal, "close-request");
-            this.close = callback;
+        close() {
+            if (this.stopClose) return true;
+            this.destroy();
+            return false;
+        },
+        destroy() {
+            toplevels.remove(this);
         },
     };
-    if (display.theme) toplevels.windows.add(window);
+    toplevels.windows.add(window);
     return { prefs, window };
 }
 
@@ -106,6 +121,7 @@ test("preferences setup errors throw synchronously", (t) => {
     });
 
     assert.throws(() => prefs.fillPreferencesWindow(window), error);
+    window.destroy();
 });
 
 test("preferences open without What's New when the changelog cannot be read", async (t) => {
@@ -119,6 +135,7 @@ test("preferences open without What's New when the changelog cannot be read", as
 
     assert.equal(window.pages.length, 1);
     assert.equal(window.pages[0].getReleaseNotes(), null);
+    window.destroy();
 });
 
 test("closing preferences cancels the changelog read and ignores its result", async (t) => {
@@ -132,7 +149,12 @@ test("closing preferences cancels the changelog read and ignores its result", as
             assert.equal(path, "/extension/CHANGELOG.md");
             const [page] = window.pages;
 
-            assert.equal(window.close(), false);
+            if (outcome === "success") {
+                window.stopClose = true;
+                assert.equal(window.close(), true);
+                assert.equal(cancellable.is_cancelled(), false);
+            }
+            window.destroy();
             assert.equal(cancellable.is_cancelled(), true);
             if (outcome === "success") read.resolve("## v0.13.0\n- Latest feature.");
             else read.reject(new Error("Operation was cancelled"));
@@ -155,12 +177,12 @@ test("windows share one icon path until GTK removes the last owner", (t) => {
     assert.deepEqual(theme.get_search_path(), ["/original", iconPath]);
 
     assert.equal(first.window.close(), false);
-    toplevels.remove(first.window);
     assert.deepEqual(theme.get_search_path(), ["/original", iconPath]);
     theme.set_search_path(["/external", iconPath]);
-    assert.equal(second.window.close(), false);
+    second.window.stopClose = true;
+    assert.equal(second.window.close(), true);
     assert.deepEqual(theme.get_search_path(), ["/external", iconPath]);
-    toplevels.remove(second.window);
+    second.window.destroy();
     assert.deepEqual(theme.get_search_path(), ["/external"]);
 
     const reopened = fixture();

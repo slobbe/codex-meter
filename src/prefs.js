@@ -5,7 +5,7 @@ import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/
 import { useExtensionTranslations } from "./i18n.js";
 import { readFile } from "./io/files.js";
 import { parseReleaseNotes } from "./preferences/about-content.js";
-import { createPreferencesPage } from "./preferences/page.js";
+import { createPreferencesPage, onWindowRemoved } from "./preferences/page.js";
 
 const iconPathsByTheme = new WeakMap();
 
@@ -25,11 +25,7 @@ function registerIconPath(window, theme, path) {
     }
     registration.owners++;
 
-    // A close request can be stopped. Release the path when GTK removes the window.
-    const toplevels = Gtk.Window.get_toplevels();
-    const signalId = toplevels.connect("items-changed", (_list, _position, removed) => {
-        if (!removed || Gtk.Window.list_toplevels().includes(window)) return;
-        toplevels.disconnect(signalId);
+    onWindowRemoved(window, () => {
         if (--registration.owners > 0) return;
         paths.delete(path);
         if (paths.size === 0) iconPathsByTheme.delete(theme);
@@ -49,10 +45,7 @@ export default class CodexMeterPreferences extends ExtensionPreferences {
         const settings = this.getSettings();
 
         const cancellable = new Gio.Cancellable();
-        window.connect("close-request", () => {
-            cancellable.cancel();
-            return false;
-        });
+        onWindowRemoved(window, () => cancellable.cancel());
         let releaseNotes = null;
         const page = createPreferencesPage(settings, this.metadata, window, () => releaseNotes);
         const display = window.get_display();

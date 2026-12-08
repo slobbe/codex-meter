@@ -355,10 +355,6 @@ msgstr "Всё равно использовать"
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#. Translators: BCP 47 locale for the date and time in the confirmation dialog.
-msgid "en-GB"
-msgstr "ru-RU"
-
 msgid "Loading usage"
 msgstr "Загрузка данных об использовании"
 
