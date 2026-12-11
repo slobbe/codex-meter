@@ -55,7 +55,7 @@ export default class CodexMeterPreferences extends ExtensionPreferences {
         window.add(page);
 
         // Optional release notes must not delay the preferences window.
-        void readFile(`${this.path}/CHANGELOG.md`, cancellable)
+        void readFile(`${this.path}/WHATS_NEW.md`, cancellable)
             .then((changelog) => {
                 if (!cancellable.is_cancelled()) releaseNotes = parseReleaseNotes(changelog);
             })

@@ -146,7 +146,7 @@ test("closing preferences cancels the changelog read and ignores its result", as
             const { prefs, window } = fixture();
             prefs.fillPreferencesWindow(window);
             const [path, cancellable] = load.mock.calls[0].arguments;
-            assert.equal(path, "/extension/CHANGELOG.md");
+            assert.equal(path, "/extension/WHATS_NEW.md");
             const [page] = window.pages;
 
             if (outcome === "success") {

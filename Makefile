@@ -107,7 +107,8 @@ pack:
 	stage=$$(mktemp -d); \
 	trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
 	cp -R src/. "$$stage/"; \
-	cp LICENSE CHANGELOG.md "$$stage/"; \
+	cp LICENSE "$$stage/"; \
+	awk '/^## / { if (found) exit; found = 1 } found' CHANGELOG.md > "$$stage/WHATS_NEW.md"; \
 	$(call compile-translations,$$stage); \
 	build_version="$(VERSION)"; \
 	if [ "$(DEV)" = "1" ]; then \
