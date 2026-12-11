@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { toUsageSnapshot } from "../src/codex/usage/response.js";
 
 const monitorUrl = new URL("../src/background/monitor.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
+    import { createHash } from 'node:crypto';
     export const api = { list: null, redeem: null };
     export const credentials = { accessToken: 'test-token', accountId: 'test-account' };
     export async function getCodexCredentials(cancellable, path) {
@@ -30,6 +32,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const isCancellationError = error => error instanceof GLibError;
     export const clock = { now: 0, sources: new Map(), nextId: 1 };
     export default {
+        ChecksumType: { SHA256: 'sha256' },
+        compute_checksum_for_string: (type, text) => createHash(type).update(text).digest('hex'),
         Cancellable, Error: GLibError, IOErrorEnum: { CANCELLED: 1 }, SOURCE_REMOVE: false,
         FileMonitorFlags: { WATCH_MOVES: 1 },
         File: { new_for_path: () => ({ monitor_file: () => api.fileMonitor }) },
@@ -163,10 +167,59 @@ test("usage notifications are opt-in, inclusive at threshold, and deduplicated p
     assert.equal(notifications[1], "5 hours usage window exhausted.");
 });
 
+test("notification identity retains no credentials and detects account changes across replacements", () => {
+    for (const verified of [false, true]) {
+        const state = { identity: null, states: new Map() };
+        const account = {
+            accessToken: "secret-token",
+            accountId: "account-a",
+            ...(verified ? { accountFingerprint: "fingerprint-a" } : {}),
+        };
+        const createMonitor = () =>
+            new CodexMonitor(fixture().settings, () => {}, undefined, state);
+        let monitor = createMonitor();
+        monitor._setAccount(account);
+        assert.equal(monitor._accountCredentials, account, "requests retain active credentials");
+        assert.deepEqual(Object.keys(state).sort(), ["identity", "states"]);
+        assert.equal(
+            state.identity,
+            verified
+                ? "account:fingerprint-a"
+                : `token:${createHash("sha256")
+                      .update(JSON.stringify([account.accessToken, account.accountId]))
+                      .digest("hex")}`,
+        );
+        state.states.set("session", { exhausted: true });
+        monitor.stop({ replacing: true });
+        monitor = createMonitor();
+        assert.equal(monitor._accountCredentials, null);
+        monitor._setAccount({ ...account });
+        assert.equal(state.states.size, 1, "same account preserves alerts after replacement");
+        monitor._setAccount({ ...account, accessToken: "rotated-token" });
+        assert.equal(
+            state.states.size,
+            verified ? 1 : 0,
+            "only verified rotation preserves alerts",
+        );
+        state.states.set("session", { exhausted: true });
+        monitor.stop({ replacing: true });
+        monitor = createMonitor();
+        monitor._setAccount({
+            ...account,
+            accountId: "account-b",
+            ...(verified ? { accountFingerprint: "fingerprint-b" } : {}),
+        });
+        assert.equal(state.states.size, 0, "different account clears alerts after replacement");
+        monitor._setAccount(null);
+        assert.equal(state.identity, null);
+        monitor.stop();
+    }
+});
+
 test("same-cycle alerts do not repeat when replacing monitors A → B → A", async (t) => {
     const notifications = [];
-    const stateA = { credentials: null, states: new Map() };
-    const stateB = { credentials: null, states: new Map() };
+    const stateA = { identity: null, states: new Map() };
+    const stateB = { identity: null, states: new Map() };
     const quotas = new Map([
         ["/a/auth.json", notificationQuota(90)],
         ["/b/auth.json", notificationQuota(90)],
@@ -218,8 +271,8 @@ for (const changed of [false, true]) {
     test(`returning to an inactive path ${changed ? "rearms alerts for a changed account" : "deduplicates alerts for the same account"}`, async (t) => {
         const notifications = [];
         const statesByPath = new Map([
-            ["/a/auth.json", { credentials: null, states: new Map() }],
-            ["/b/auth.json", { credentials: null, states: new Map() }],
+            ["/a/auth.json", { identity: null, states: new Map() }],
+            ["/b/auth.json", { identity: null, states: new Map() }],
         ]);
         const accounts = new Map([
             ["/a/auth.json", credentials],
@@ -267,7 +320,7 @@ test("dropped alerts retry on return to the same credentials, but queued and sho
         accountLimitSnapshot(true, 100, 60),
         accountLimitSnapshot(true, 99, 60),
     ]) {
-        const states = { credentials: null, states: new Map() };
+        const states = { identity: null, states: new Map() };
         const deliveries = [];
         const createMonitor = (path, pathStates) => {
             const monitor = new CodexMonitor(
@@ -285,7 +338,7 @@ test("dropped alerts retry on return to the same credentials, but queued and sho
         deliveries[0].settle(false);
         first.stop();
 
-        const other = createMonitor("/b/auth.json", { credentials: null, states: new Map() });
+        const other = createMonitor("/b/auth.json", { identity: null, states: new Map() });
         other._notifyUsage(snapshot);
         deliveries[1].settle(true);
         other.stop();
@@ -552,7 +605,7 @@ test("reset alerts require observed exhaustion and a passed, advanced scheduled 
 test("reset delivery survives cycle and monitor replacement, with retries only after drops", (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);
-    const states = { credentials: null, states: new Map() };
+    const states = { identity: null, states: new Map() };
     const deliveries = [];
     const createMonitor = () =>
         new CodexMonitor(
@@ -598,7 +651,7 @@ test("reset delivery survives cycle and monitor replacement, with retries only a
 test("monitor replacement cannot reuse exhaustion after discarding deferred early recovery", async (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);
-    const states = { credentials: null, states: new Map() };
+    const states = { identity: null, states: new Map() };
     const notifications = [];
     let snapshot = { quotas: [notificationQuota(100, { resetAt: 2_000 })] };
     const createMonitor = () => {

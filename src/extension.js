@@ -70,7 +70,7 @@ export default class CodexMeterExtension extends Extension {
         const pathKey = GLib.canonicalize_filename(resolveCredentialsPath(credentialsPath), null);
         let notificationStates = this._usageNotificationStatesByPath.get(pathKey);
         if (!notificationStates) {
-            notificationStates = { credentials: null, states: new Map() };
+            notificationStates = { identity: null, states: new Map() };
             this._usageNotificationStatesByPath.set(pathKey, notificationStates);
         }
         const monitor = new CodexMonitor(

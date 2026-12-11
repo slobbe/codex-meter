@@ -219,7 +219,7 @@ function testAccountReplacementWithdrawsAlertsBeforePublishing() {
     const first = { accessToken: "old", accountFingerprint: "account-a" };
     monitor._accountCredentials = first;
     monitor._snapshot = snapshot;
-    monitor._usageNotificationState = { credentials: first, states: new Map() };
+    monitor._usageNotificationState = { identity: "account:account-a", states: new Map() };
     monitor._usageNotificationStates = monitor._usageNotificationState.states;
     const events = [];
     monitor._withdrawUsageAlerts = () => events.push("withdraw alerts");
@@ -233,12 +233,16 @@ function testAccountReplacementWithdrawsAlertsBeforePublishing() {
     const second = { accessToken: "new", accountFingerprint: "account-b" };
     monitor._setAccount(second);
     assertDeepEqual(events, ["withdraw alerts", "change"], "withdraw before publishing");
-    assertEqual(monitor._usageNotificationState.credentials, second, "retain the new account");
+    assertEqual(
+        monitor._usageNotificationState.identity,
+        "account:account-b",
+        "retain the new identity",
+    );
 
     monitor._usageNotificationStates.set("session", { exhausted: true });
     monitor._setAccount(null);
     assertEqual(monitor._usageNotificationStates.size, 0, "missing credentials clear alerts");
-    assertEqual(monitor._usageNotificationState.credentials, null, "clear the retained account");
+    assertEqual(monitor._usageNotificationState.identity, null, "clear the retained identity");
     assertDeepEqual(
         events,
         ["withdraw alerts", "change", "withdraw alerts", "change"],

@@ -35,6 +35,16 @@ const BANKED_RESET_POPUP_COOLDOWN_US = 5 * 60 * 1_000_000;
 const AUTO_APPLY_BANKED_RESET_WINDOW_MS = 60 * 60 * 1000;
 const ACCOUNT_EXHAUSTION = Symbol("account exhaustion");
 
+function notificationAccountIdentity(credentials) {
+    if (!credentials) return null;
+    if (credentials.accountFingerprint) return `account:${credentials.accountFingerprint}`;
+    return `token:${GLib.compute_checksum_for_string(
+        GLib.ChecksumType.SHA256,
+        JSON.stringify([credentials.accessToken, credentials.accountId]),
+        -1,
+    )}`;
+}
+
 function queueUsageAlert(notify, state, level, message, onShown) {
     // A reservation prevents duplicate banners while Shell queues the first one.
     const pending = Symbol(level);
@@ -59,7 +69,7 @@ export class CodexMonitor {
         settings,
         notify,
         credentialsPath = undefined,
-        usageNotificationState = { credentials: null, states: new Map() },
+        usageNotificationState = { identity: null, states: new Map() },
         { bankedResetConsumes = new Map(), withdrawUsageAlerts = () => {} } = {},
     ) {
         this._settings = settings;
@@ -76,8 +86,7 @@ export class CodexMonitor {
 
         this._bankedResetSkipMinutes = readBankedResetSkipMinutes(settings);
         this._usageService = new UsageService(credentialsPath);
-        // Compare the first read with the account last seen on this credentials path.
-        this._accountCredentials = usageNotificationState.credentials;
+        this._accountCredentials = null;
         this._accountReadSequence = 0;
         this._accountAppliedSequence = 0;
         this._credentialsMonitor = null;
@@ -771,10 +780,11 @@ export class CodexMonitor {
     }
 
     _setAccount(credentials, errorMessage = null) {
-        const previous = this._accountCredentials;
-        const changed = previous && !hasSameCodexAccount(previous, credentials);
+        const previous = this._usageNotificationState.identity;
+        const identity = notificationAccountIdentity(credentials);
+        const changed = previous && previous !== identity;
         this._accountCredentials = credentials;
-        this._usageNotificationState.credentials = credentials;
+        this._usageNotificationState.identity = identity;
         if (!changed) {
             this._recoverBankedResetInventory(credentials);
             if (!previous && this._errorMessage !== errorMessage) {
