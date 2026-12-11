@@ -146,7 +146,7 @@ export async function readFile(path, cancellable = null) {
     }
 }
 
-export async function readFileChunks(path, onChunk, cancellable = null) {
+export async function readFileChunks(path, onChunk, cancellable = null, maxBytes = Infinity) {
     try {
         cancellable?.set_error_if_cancelled();
         const file = Gio.File.new_for_path(path);
@@ -156,12 +156,14 @@ export async function readFileChunks(path, onChunk, cancellable = null) {
                 const bytes = await callAsync(
                     stream,
                     "read_bytes",
-                    64 * 1024,
+                    Math.min(64 * 1024, maxBytes + 1),
                     GLib.PRIORITY_DEFAULT,
                     cancellable,
                 );
                 cancellable?.set_error_if_cancelled();
                 if (bytes.get_size() === 0) break;
+                maxBytes -= bytes.get_size();
+                if (maxBytes < 0) throw new RangeError("File exceeds byte limit");
                 onChunk(bytes.get_data());
             }
         });
@@ -245,8 +247,18 @@ export async function appendFile(path, line, cancellable = null) {
     }
 }
 
-export async function readJsonFile(path, cancellable = null) {
-    return JSON.parse(await readFile(path, cancellable));
+export async function readJsonFile(path, cancellable = null, maxBytes = null) {
+    if (maxBytes === null) return JSON.parse(await readFile(path, cancellable));
+    const chunks = [];
+    await readFileChunks(path, (chunk) => chunks.push(chunk), cancellable, maxBytes);
+    cancellable?.set_error_if_cancelled();
+    const contents = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+    let offset = 0;
+    for (const chunk of chunks) {
+        contents.set(chunk, offset);
+        offset += chunk.length;
+    }
+    return JSON.parse(new TextDecoder().decode(contents));
 }
 
 export async function writeJsonFile(path, data, cancellable = null) {

@@ -876,3 +876,7 @@ msgid ""
 msgstr ""
 "Restkontingent in Prozent, bei dessen Erreichen oder Unterschreiten gewarnt "
 "wird, wenn Nutzungsbenachrichtigungen aktiviert sind."
+
+#: src/codex/auth/auth.js
+msgid "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again."
+msgstr "Die Codex-Zugangsdaten-Datei überschreitet die Grenze von 1 MiB. Wähle in den Einstellungen eine kleinere Zugangsdaten-Datei oder melde dich erneut an."

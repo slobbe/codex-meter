@@ -790,3 +790,7 @@ msgid ""
 "Percentage remaining at or below which to warn when usage notifications are "
 "enabled."
 msgstr ""
+
+#: src/codex/auth/auth.js
+msgid "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again."
+msgstr ""

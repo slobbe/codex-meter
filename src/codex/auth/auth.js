@@ -99,7 +99,7 @@ function readAccessTokenClaims(token) {
 async function readCodexAuth(path, cancellable) {
     cancellable?.set_error_if_cancelled();
     try {
-        const auth = await readJsonFile(path, cancellable);
+        const auth = await readJsonFile(path, cancellable, 1024 * 1024);
         if (typeof auth !== "object" || auth === null || Array.isArray(auth)) {
             throw new CodexError(
                 "missing-auth",
@@ -112,6 +112,15 @@ async function readCodexAuth(path, cancellable) {
         return auth;
     } catch (error) {
         if (isCancellationError(error) || error instanceof CodexError) throw error;
+        if (error instanceof Error && error.cause instanceof RangeError) {
+            throw new CodexError(
+                "missing-auth",
+                _(
+                    "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again.",
+                ),
+                "Codex credentials file exceeds the byte limit",
+            );
+        }
         if (error instanceof SyntaxError) {
             throw new CodexError(
                 "missing-auth",

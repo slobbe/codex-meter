@@ -690,3 +690,7 @@ msgid ""
 msgstr ""
 "Остаток квоты в процентах, при достижении которого срабатывает "
 "предупреждение, если уведомления об использовании включены."
+
+#: src/codex/auth/auth.js
+msgid "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again."
+msgstr "Файл учётных данных Codex превышает ограничение в 1 МиБ. Выберите файл меньшего размера в настройках или войдите снова."

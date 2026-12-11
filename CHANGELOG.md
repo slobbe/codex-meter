@@ -4,6 +4,12 @@ All notable changes from version 0.10.0 onward will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] v0.14.1
+
+### Changed
+
+- Limited credentials files to 1 MiB. Larger files now show an error.
+
 ## v0.14.0 (2026-12-11)
 
 ### Added

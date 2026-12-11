@@ -89,6 +89,39 @@ try {
     const credentials = await getCodexCredentials(null, authPath);
     assertEqual(credentials.accessToken, "fake-token", "custom credentials token");
     assertEqual(credentials.accountId, "fake-account", "custom credentials account");
+    const limit = 1024 * 1024;
+    const prefix = '{"tokens":{"access_token":"fake-token"},"padding":"';
+    const suffix = '"}';
+    // Multibyte text distinguishes the byte limit from a character limit.
+    const boundary = prefix + "é".repeat(Math.floor((limit - prefix.length - suffix.length) / 2));
+    const padded =
+        boundary + " ".repeat(limit - new TextEncoder().encode(boundary + suffix).length) + suffix;
+    await writeFile(authPath, padded);
+    assertEqual(
+        (await getCodexCredentials(null, authPath)).accessToken,
+        "fake-token",
+        "1 MiB credentials are accepted",
+    );
+    for (const text of [padded + " ", "x".repeat(limit + 1)]) {
+        await writeFile(authPath, text);
+        let caught;
+        try {
+            await getCodexCredentials(null, authPath);
+        } catch (error) {
+            caught = error;
+        }
+        assertEqual(caught?.kind, "missing-auth", "oversized credentials error kind");
+        assertEqual(
+            caught?.message,
+            "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again.",
+            "size validation precedes JSON parsing",
+        );
+        assertEqual(
+            await readFile(authPath),
+            text,
+            "ordinary file reads have no credentials limit",
+        );
+    }
     const missingPath = GLib.build_filenamev([directory, "missing-auth.json"]);
     await assertCredentialsError(missingPath, "Codex auth file is missing.");
     await assertCredentialsError(directory, "Codex auth file could not be read.");

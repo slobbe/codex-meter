@@ -882,3 +882,7 @@ msgid ""
 msgstr ""
 "Porcentaje restante a partir del cual se avisa, si se alcanza o se baja de "
 "él, cuando las notificaciones de uso están activadas."
+
+#: src/codex/auth/auth.js
+msgid "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again."
+msgstr "El archivo de credenciales de Codex supera el límite de 1 MiB. Selecciona un archivo de credenciales más pequeño en Preferencias o inicia sesión de nuevo."

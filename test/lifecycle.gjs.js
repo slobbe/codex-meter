@@ -118,14 +118,13 @@ async function testInFlightCancellationPreservation() {
             () => readFile(localPath),
             () => writeFile(localPath, "text"),
             () => appendFile(`${localPath}.append`, "text"),
-            () => getCodexCredentials(),
             () => getCodexCredentials(null, localPath),
             () => readSnapshot(),
             () => readHistory(localPath),
         ]) {
             await assertOriginalCancellation(operation, original);
         }
-        if (closed !== 2) throw new Error("Cancelled reads and appends must close their streams");
+        if (closed !== 3) throw new Error("Cancelled reads and appends must close their streams");
         console.log("Passed in-flight cancellation identity and stream cleanup checks.");
     } finally {
         Gio.File.prototype.load_contents_async = load;
@@ -325,11 +324,11 @@ async function testMetadataCancellation() {
 }
 
 async function testAsyncAuthErrors() {
-    const load = Gio.File.prototype.load_contents_async;
-    const finish = Gio.File.prototype.load_contents_finish;
+    const load = Gio.File.prototype.read_async;
+    const finish = Gio.File.prototype.read_finish;
     const fileTest = GLib.file_test;
     try {
-        Gio.File.prototype.load_contents_async = function (_cancellable, callback) {
+        Gio.File.prototype.read_async = function (_priority, _cancellable, callback) {
             callback(this, null);
         };
         GLib.file_test = () => {
@@ -339,7 +338,7 @@ async function testAsyncAuthErrors() {
             [Gio.IOErrorEnum.NOT_FOUND, "Codex auth file is missing."],
             [Gio.IOErrorEnum.PERMISSION_DENIED, "Codex auth file could not be read."],
         ]) {
-            Gio.File.prototype.load_contents_finish = () => {
+            Gio.File.prototype.read_finish = () => {
                 throw new GLib.Error(Gio.io_error_quark(), code, "private-credential-content");
             };
             let caught = false;
@@ -366,7 +365,10 @@ async function testAsyncAuthErrors() {
             ["{", "Codex auth file contains invalid JSON."],
             ["{}", "Codex access token is missing or invalid."],
         ]) {
-            Gio.File.prototype.load_contents_finish = () => [true, new TextEncoder().encode(text)];
+            Gio.File.prototype.read_finish = () =>
+                Gio.MemoryInputStream.new_from_bytes(
+                    new GLib.Bytes(new TextEncoder().encode(text)),
+                );
             let caught = false;
             try {
                 await getCodexCredentials();
@@ -376,17 +378,19 @@ async function testAsyncAuthErrors() {
             }
             if (!caught) throw new Error("Invalid auth data was accepted");
         }
-        Gio.File.prototype.load_contents_finish = () => [
-            true,
-            new TextEncoder().encode('{"tokens":{"access_token":" fake-token "}}'),
-        ];
+        Gio.File.prototype.read_finish = () =>
+            Gio.MemoryInputStream.new_from_bytes(
+                new GLib.Bytes(
+                    new TextEncoder().encode('{"tokens":{"access_token":" fake-token "}}'),
+                ),
+            );
         if ((await getCodexCredentials()).accessToken !== "fake-token") {
             throw new Error("Valid auth data was rejected");
         }
         console.log("Passed asynchronous auth read errors and credential validation checks.");
     } finally {
-        Gio.File.prototype.load_contents_async = load;
-        Gio.File.prototype.load_contents_finish = finish;
+        Gio.File.prototype.read_async = load;
+        Gio.File.prototype.read_finish = finish;
         GLib.file_test = fileTest;
     }
 }
