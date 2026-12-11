@@ -1,0 +1,123 @@
+name: Promote release
+
+on:
+    workflow_dispatch:
+        inputs:
+            release_branch:
+                description: Release branch to merge, for example release/0.14.0
+                required: true
+                type: string
+
+permissions:
+    contents: write
+    actions: write
+
+concurrency:
+    group: promote-release
+    cancel-in-progress: false
+
+jobs:
+    promote:
+        runs-on: ubuntu-24.04
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - name: Validate release branch and metadata
+              id: source
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_BRANCH: ${{ inputs.release_branch }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  if [[ ! "${RELEASE_BRANCH}" =~ ^release/([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+                    echo "Release branch must match release/MAJOR.MINOR.PATCH: ${RELEASE_BRANCH}" >&2
+                    exit 1
+                  fi
+
+                  TAG_VERSION="${BASH_REMATCH[1]}"
+                  TAG="v${TAG_VERSION}"
+                  git fetch origin main "${RELEASE_BRANCH}" --tags
+                  RELEASE_SHA="$(git rev-parse "origin/${RELEASE_BRANCH}^{commit}")"
+
+                  if ! git merge-base --is-ancestor origin/main "${RELEASE_SHA}"; then
+                    echo "${RELEASE_BRANCH} cannot be fast-forwarded from main" >&2
+                    exit 1
+                  fi
+
+                  if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+                    echo "Tag ${TAG} already exists" >&2
+                    exit 1
+                  fi
+
+                  PACKAGE_VERSION="$(jq -r '.version' package.json)"
+                  METADATA_VERSION="$(jq -r '."version-name"' src/metadata.json)"
+                  if [[ "${PACKAGE_VERSION}" != "${TAG_VERSION}" || "${METADATA_VERSION}" != "${TAG_VERSION}" ]]; then
+                    echo "Release branch version does not match ${TAG}" >&2
+                    exit 1
+                  fi
+
+                  echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+                  echo "release_branch=${RELEASE_BRANCH}" >> "${GITHUB_OUTPUT}"
+                  echo "release_sha=${RELEASE_SHA}" >> "${GITHUB_OUTPUT}"
+
+            - name: Wait for release branch CI
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_BRANCH: ${{ steps.source.outputs.release_branch }}
+                  RELEASE_SHA: ${{ steps.source.outputs.release_sha }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  CI_RUN_ID=""
+
+                  for attempt in {1..20}; do
+                    CI_RUN="$(gh api \
+                      "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${RELEASE_SHA}&branch=${RELEASE_BRANCH}&event=push&per_page=1" \
+                      --jq 'if .workflow_runs[0] then (.workflow_runs[0] | [.id, .status, (.conclusion // "none")] | @tsv) else empty end')"
+
+                    if [[ -z "${CI_RUN}" ]]; then
+                      echo "Waiting for CI to start (${attempt}/20)"
+                      sleep 30
+                      continue
+                    fi
+
+                    IFS=$'\t' read -r RUN_ID RUN_STATUS RUN_CONCLUSION <<< "${CI_RUN}"
+                    if [[ "${RUN_STATUS}" == "completed" ]]; then
+                      if [[ "${RUN_CONCLUSION}" != "success" ]]; then
+                        echo "CI run ${RUN_ID} completed with ${RUN_CONCLUSION}" >&2
+                        exit 1
+                      fi
+                      CI_RUN_ID="${RUN_ID}"
+                      break
+                    fi
+
+                    echo "Waiting for CI run ${RUN_ID} (${RUN_STATUS}, ${attempt}/20)"
+                    sleep 30
+                  done
+
+                  if [[ -z "${CI_RUN_ID}" ]]; then
+                    echo "No successful CI run found for ${RELEASE_SHA}" >&2
+                    exit 1
+                  fi
+
+            - name: Fast-forward main, tag, dispatch release, and delete branch
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_BRANCH: ${{ steps.source.outputs.release_branch }}
+                  RELEASE_SHA: ${{ steps.source.outputs.release_sha }}
+                  TAG: ${{ steps.source.outputs.tag }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  git push origin "${RELEASE_SHA}:refs/heads/main"
+                  git tag -a "${TAG}" "${RELEASE_SHA}" -m "Release ${TAG}"
+                  git push origin "${TAG}"
+                  gh workflow run release.yml --ref "${TAG}"
+                  git push origin --delete "${RELEASE_BRANCH}"
