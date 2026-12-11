@@ -66,7 +66,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const SETTINGS_AUTO_APPLY_BANKED_RESET = 'auto-apply';
     export const SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES = 'refresh';
     export const isCodexError = error => error.name === 'CodexError';
-    export const formatRefreshFailure = () => 'Usage refresh failed';
+    export const formatRefreshFailure = error => isCodexError(error) ? error.message : 'Usage refresh failed';
 `)}`;
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -1154,6 +1154,42 @@ test("credential watch recovers usage even when inventory finds the account firs
     assert.deepEqual(monitor.state.snapshot, { quotas: [] });
 });
 
+test("credential watch reports lost sign-in and recovers with periodic refresh off", async (t) => {
+    const { monitor, changes } = scheduledMonitor(t, { usageInterval: 0 });
+    const snapshot = { quotas: [] };
+    const missing = Object.assign(new Error("Sign in required"), {
+        name: "CodexError",
+        kind: "missing-auth",
+    });
+    let read = () => credentials;
+    const changed = watchCredentials(t, () => read());
+    api.usage = () => snapshot;
+
+    monitor.start();
+    await flushRefreshes();
+    assert.equal(monitor.state.snapshot, snapshot);
+
+    const oldRead = deferred();
+    read = () => oldRead.promise;
+    changed();
+    await flushRefreshes();
+    read = () => {
+        throw missing;
+    };
+    changed();
+    await flushRefreshes();
+    assert.equal(changes.at(-1).snapshot, null);
+    assert.equal(changes.at(-1).errorMessage, "Sign in required");
+
+    read = () => credentials;
+    changed();
+    await flushRefreshes();
+    oldRead.reject(missing);
+    await flushRefreshes();
+    assert.equal(changes.at(-1).snapshot, snapshot);
+    assert.equal(changes.at(-1).errorMessage, null);
+});
+
 test("credential watch retries unauthorized usage once for a new token on the same account", async (t) => {
     const { monitor } = scheduledMonitor(t, { usageInterval: 0 });
     let account = { ...credentials, accountFingerprint: "same-account" };
@@ -1755,6 +1791,84 @@ for (const failRedemption of [false, true]) {
             expiring,
             "ownership is released after success or failure",
         );
+    });
+}
+
+for (const disableBeforeSettlement of [false, true]) {
+    test(`a credentials-path replacement publishes only post-redemption inventory (disabled: ${disableBeforeSettlement})`, async (t) => {
+        const account = { ...credentials, accountFingerprint: "verified-account" };
+        watchCredentials(t, () => account);
+        const bankedResetConsumes = new Map();
+        const first = new CodexMonitor(fixture().settings, () => {}, "old", undefined, {
+            bankedResetConsumes,
+        });
+        const next = new CodexMonitor(fixture().settings, () => {}, "new", undefined, {
+            bankedResetConsumes,
+        });
+        const changes = [];
+        next.onChange = (state) => changes.push(state);
+        t.after(() => {
+            first.stop();
+            next.stop();
+        });
+        const consumed = deferred();
+        let settled = false;
+        let postSettlementCalls = 0;
+        api.usage = () => ({ quotas: [], bankedResetCount: 2 });
+        api.list = ({ credentialsPath }) => {
+            if (credentialsPath === "old" || !settled) return inventory;
+            if (++postSettlementCalls === 1) throw new Error("Temporary inventory failure");
+            return emptyInventory;
+        };
+        api.redeem = () => consumed.promise;
+
+        assert.equal(await first.prepareBankedReset(selected.id), selected);
+        const redemption = first.redeemBankedReset(selected.id);
+        first.stop({ replacing: true });
+        next.start();
+        await next.refreshOnMenuOpen();
+        await flushRefreshes();
+        assert.ok(
+            changes.some(({ snapshot }) => snapshot),
+            "replacement publishes usage",
+        );
+        assert.ok(
+            changes.every(
+                (state) => state.bankedResetCount === null && state.bankedResetSnapshot === null,
+            ),
+        );
+
+        const changeCount = changes.length;
+        if (disableBeforeSettlement) {
+            next.stop();
+            for (const { pending } of bankedResetConsumes.values()) {
+                for (const cancellable of pending) cancellable.cancel();
+            }
+            bankedResetConsumes.clear();
+        }
+        settled = true;
+        consumed.resolve();
+        await redemption;
+        await flushRefreshes();
+        if (disableBeforeSettlement) {
+            assert.equal(changes.length, changeCount);
+            assert.equal(postSettlementCalls, 0);
+            return;
+        }
+        assert.equal(
+            postSettlementCalls,
+            1,
+            "settlement refreshes the replacement without a menu event",
+        );
+        assert.ok(changes.at(-1).bankedResetError);
+        assert.equal(changes.at(-1).bankedResetCount, null);
+        assert.equal(
+            await next.refreshOnMenuOpen(),
+            emptyInventory,
+            "retry bypasses popup cooldown",
+        );
+        assert.equal(changes.at(-1).bankedResetSnapshot, emptyInventory);
+        assert.equal(changes.at(-1).bankedResetCount, 0);
     });
 }
 

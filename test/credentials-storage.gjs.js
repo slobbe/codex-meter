@@ -540,6 +540,48 @@ try {
         await rewriteHistory([row, row, distinctRow], oldSpellingHistory);
         const oldSpellingContents = await readFile(oldSpellingHistory);
         const alias = new UsageService(alternateAuthPath);
+        const oldSpellingSnapshot = GLib.build_filenamev([
+            CACHE_DIR,
+            "codex",
+            oldSpellingHash,
+            "snapshot.json",
+        ]);
+        const canonicalSpellingSnapshot = Gio.File.new_for_path(alias.snapshotPath);
+        await writeSnapshot(legacy, null, oldSpellingSnapshot, spellingAccount.accountFingerprint);
+        await writeSnapshot(
+            { ...legacy, planType },
+            null,
+            alias.snapshotPath,
+            spellingAccount.accountFingerprint,
+        );
+        assertEqual(
+            (await alias.readStoredSnapshot()).planType,
+            planType,
+            "canonical snapshot wins",
+        );
+        canonicalSpellingSnapshot.delete(null);
+        assertEqual(
+            (await alias.readStoredSnapshot()).planType,
+            legacy.planType,
+            "old path supplies offline cache",
+        );
+        assertEqual(canonicalSpellingSnapshot.query_exists(null), false, "fallback is read-only");
+        Gio.File.prototype.load_contents_async = function (cancellable, callback) {
+            return load.call(this, cancellable, async (file, result) => {
+                if (this.get_path() === oldSpellingSnapshot) {
+                    await writeCredentials(authPath, "other-spelling-account");
+                }
+                callback(file, result);
+            });
+        };
+        try {
+            assertEqual(await alias.readStoredSnapshot(), null, "fallback revalidates credentials");
+        } finally {
+            Gio.File.prototype.load_contents_async = load;
+        }
+        assertEqual(await alias.readStoredSnapshot(), null, "fallback checks the fingerprint");
+        await writeCredentials(authPath, "spelling-account");
+
         const canonicalSpellingHistory = GLib.build_filenamev([
             historyDirectory,
             spellingAccount.accountFingerprint,
@@ -592,7 +634,7 @@ try {
         assertEqual(
             await readFile(canonicalSpellingHistory),
             canonicalContents,
-            "alias recovery does not rewrite existing canonical history",
+            "a failed alias read does not rewrite canonical history",
         );
 
         canonicalFile.delete(null);
@@ -617,7 +659,55 @@ try {
         } finally {
             Gio.File.prototype.move_async = move;
         }
+        // Race the guarded replacement after it has already read canonical history.
+        const canonicalOnly = { ...recent, quotas: [{ id: "legacy", usedPercent: 33 }] };
+        await rewriteHistory([canonicalOnly, row, row], canonicalSpellingHistory);
+        const racedRow = { ...row, quotas: [{ id: "legacy", usedPercent: 55 }] };
+        const replaceHistory = Gio.File.prototype.replace_contents_async;
+        Gio.File.prototype.replace_contents_async = async function (...args) {
+            if (this.get_path() === canonicalSpellingHistory) {
+                await appendHistoryRow(racedRow, canonicalSpellingHistory);
+            }
+            replaceHistory.apply(this, args);
+        };
+        const retry = new UsageService(alternateAuthPath);
+        try {
+            assertEqual(
+                (await collectHistory(retry)).map((entry) => entry.quotas[0].usedPercent).join(),
+                "33,10,10,55",
+                "a concurrent append keeps canonical history intact",
+            );
+        } finally {
+            Gio.File.prototype.replace_contents_async = replaceHistory;
+        }
+        assertEqual(
+            (await collectHistory(retry)).map((entry) => entry.quotas[0].usedPercent).join(),
+            "33,42,10,55",
+            "retry merges both files and keeps distinct samples at the same timestamp",
+        );
+        const mergedContents = await readFile(canonicalSpellingHistory);
+        assertEqual(
+            mergedContents.trim().split("\n").length,
+            4,
+            "merges persist without duplicates",
+        );
+        let mergeWrites = 0;
+        Gio.File.prototype.replace_contents_async = function (...args) {
+            if (this.get_path().startsWith(canonicalSpellingHistory)) mergeWrites++;
+            return replaceHistory.apply(this, args);
+        };
+        try {
+            assertEqual(
+                (await collectHistory(new UsageService(alternateAuthPath))).length,
+                4,
+                "the merged history survives reopening",
+            );
+            assertEqual(mergeWrites, 0, "reopening does not rewrite a completed merge");
+        } finally {
+            Gio.File.prototype.replace_contents_async = replaceHistory;
+        }
         assertEqual(await readFile(oldSpellingHistory), oldSpellingContents, "source is untouched");
+        print("ok - path aliases recover offline snapshots and merge account history safely");
 
         const { HISTORY_PATH } = await import("../src/codex/usage/history.js");
         const migrationAuth = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);

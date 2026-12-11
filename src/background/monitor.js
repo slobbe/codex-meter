@@ -102,6 +102,8 @@ export class CodexMonitor {
         this._bankedResetRefresh = null;
         this._bankedResetConsumes = bankedResetConsumes;
         this._unverifiedBankedResetConsumes = new Map();
+        this._bankedResetRecovery = null;
+        this._bankedResetInventoryRecheck = null;
         this._bankedResetRefreshAttemptAt = null;
         this._autoApplyBankedResetCancellable = null;
         this._pendingExpiryCheck = false;
@@ -121,18 +123,19 @@ export class CodexMonitor {
     }
 
     get state() {
+        const inventoryStale = this._isBankedResetInventoryStale();
         return {
             snapshot: this._snapshot,
             prediction: this._prediction,
             history: this._history,
             errorMessage: this._errorMessage,
             cachedFailureMessage: this._cachedFailureMessage,
-            bankedResetCount: this._bankedResetInventoryStale
+            bankedResetCount: inventoryStale
                 ? null
                 : (this._bankedResetSnapshot?.available_count ??
                   this._snapshot?.bankedResetCount ??
                   null),
-            bankedResetSnapshot: this._bankedResetSnapshot,
+            bankedResetSnapshot: inventoryStale ? null : this._bankedResetSnapshot,
             bankedResetLoading: this._bankedResetLoading,
             bankedResetError: this._bankedResetError,
             preparingBankedReset: this._preparingBankedReset,
@@ -153,7 +156,7 @@ export class CodexMonitor {
             ).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, this._lifecycleCancellable);
             this._credentialsMonitorId = this._credentialsMonitor.connect("changed", () => {
                 void this._readAccount(this._lifecycleCancellable)
-                    .then(() => this._refreshUsageAfterCredentialsChange())
+                    .finally(() => this._refreshUsageAfterCredentialsChange())
                     .catch(() => {});
             });
         } catch (_error) {
@@ -357,20 +360,24 @@ export class CodexMonitor {
                 ) {
                     return null;
                 }
+                const verified = Boolean(credentials.accountFingerprint);
+                if (verified && this._bankedResetConsumeFor(credentials)?.pending.size) return null;
+                const recheck = this._bankedResetRecheckFor(credentials);
                 const now = GLib.get_monotonic_time();
                 if (
                     !request.force &&
+                    !this._isBankedResetInventoryStale() &&
                     this._bankedResetRefreshAttemptAt !== null &&
                     now - this._bankedResetRefreshAttemptAt < BANKED_RESET_POPUP_COOLDOWN_US
                 )
                     return this._bankedResetSnapshot;
-                // Failed requests also cool down popup requests; default callers always refresh.
+                // Only cool down popup requests when no inventory invalidation is outstanding.
                 this._bankedResetRefreshAttemptAt = now;
                 changed = true;
                 this._bankedResetLoading = true;
                 this._bankedResetError = null;
                 this._emitChange();
-                const recheck = this._bankedResetRecheckFor(credentials);
+                cancellable.set_error_if_cancelled();
                 const response = await listCodexBankedResets({
                     cancellable,
                     credentials,
@@ -378,7 +385,14 @@ export class CodexMonitor {
                 });
                 cancellable.set_error_if_cancelled();
                 if (!hasSameCodexAccount(credentials, this._accountCredentials)) return null;
+                if (
+                    verified &&
+                    (this._bankedResetConsumeFor(credentials)?.pending.size ||
+                        this._bankedResetRecheckFor(credentials) !== recheck)
+                )
+                    return null;
                 this._bankedResetSnapshot = response;
+                this._bankedResetInventoryRecheck = recheck;
                 this._bankedResetCredentials = credentials;
                 this._bankedResetInventoryStale = false;
                 if (recheck) recheck.inventoryFresh = true;
@@ -515,11 +529,21 @@ export class CodexMonitor {
                             !hasSameCodexAccount(credentials, this._accountCredentials)
                         )
                             return false;
-                        consume = consumes.get(key) ?? { pending: new Set(), recheck: null };
+                        consume = consumes.get(key) ?? {
+                            pending: new Set(),
+                            recheck: null,
+                            settled: null,
+                            settle: null,
+                        };
                         if (consume.recheck) consume.recheck = emptyBankedResetRecheck();
+                        this._dispatchedVerifiedConsume = Boolean(credentials.accountFingerprint);
+                        if (this._dispatchedVerifiedConsume && !consume.pending.size) {
+                            consume.settled = new Promise((resolve) => {
+                                consume.settle = resolve;
+                            });
+                        }
                         consume.pending.add(consumeCancellable);
                         consumes.set(key, consume);
-                        this._dispatchedVerifiedConsume = Boolean(credentials.accountFingerprint);
                     },
                 });
             } catch (error) {
@@ -527,11 +551,22 @@ export class CodexMonitor {
             }
             const ambiguous =
                 consume && failure && !(failure instanceof BankedResetRedemptionError);
-            const recheck = consume && (!failure || ambiguous) ? emptyBankedResetRecheck() : null;
+            const unavailable =
+                failure instanceof BankedResetRedemptionError &&
+                ["no_credit", "already_redeemed"].includes(failure.outcome);
+            const recheck =
+                consume &&
+                (!failure || ambiguous || (unavailable && credentials.accountFingerprint))
+                    ? emptyBankedResetRecheck()
+                    : null;
             if (consume) {
                 consume.pending.delete(consumeCancellable);
                 if (recheck) consume.recheck = recheck;
-                if (!consume.pending.size && !consume.recheck) consumes.delete(key);
+                if (!consume.pending.size) {
+                    if (!consume.recheck) consumes.delete(key);
+                    consume.settle?.();
+                    consume.settle = null;
+                }
                 this._dispatchedVerifiedConsume = false;
             }
             if (
@@ -544,7 +579,8 @@ export class CodexMonitor {
                 this._invalidateBankedResetInventory();
             }
             const current = await this._readAccount(consumeCancellable).catch(() => null);
-            if (consumeCancellable.is_cancelled()) return;
+            if (consumeCancellable.is_cancelled() || this._lifecycleCancellable.is_cancelled())
+                return;
             const sameAccount =
                 hasSameCodexAccount(current, credentials) &&
                 hasSameCodexAccount(this._accountCredentials, credentials);
@@ -555,9 +591,6 @@ export class CodexMonitor {
                         console.warn("Unable to auto-redeem Codex banked reset", failure);
                     else this._notify(formatBankedResetFailure(failure));
                 }
-                const unavailable =
-                    failure instanceof BankedResetRedemptionError &&
-                    ["no_credit", "already_redeemed"].includes(failure.outcome);
                 if (sameAccount && (ambiguous || unavailable)) {
                     const pending = this._bankedResetRefresh;
                     this._invalidateBankedResetInventory();
@@ -634,6 +667,52 @@ export class CodexMonitor {
         return consumes.delete(key);
     }
 
+    _isBankedResetInventoryStale() {
+        if (this._bankedResetInventoryStale) return true;
+        const credentials = this._accountCredentials;
+        if (!credentials?.accountFingerprint) return false;
+        const consume = this._bankedResetConsumeFor(credentials);
+        return Boolean(
+            consume?.pending.size ||
+            (consume?.recheck && consume.recheck !== this._bankedResetInventoryRecheck),
+        );
+    }
+
+    _recoverBankedResetInventory(credentials) {
+        if (!credentials?.accountFingerprint || this._redeemingBankedReset) return;
+        const settled = this._bankedResetConsumeFor(credentials)?.settled;
+        if (
+            !settled ||
+            settled === this._bankedResetRecovery?.settled ||
+            !this._isBankedResetInventoryStale()
+        )
+            return;
+        // The retiring monitor can settle the request, but only the active one can refresh.
+        const recovery = { settled };
+        this._bankedResetRecovery = recovery;
+        void settled
+            .then(async () => {
+                if (this._lifecycleCancellable.is_cancelled()) return;
+                // Let any request that started before settlement release the inventory slot.
+                await this._bankedResetRefresh?.promise;
+                if (
+                    this._lifecycleCancellable.is_cancelled() ||
+                    this._bankedResetRecovery !== recovery ||
+                    !hasSameCodexAccount(credentials, this._accountCredentials)
+                )
+                    return;
+                if (this._isBankedResetInventoryStale() || !this._bankedResetSnapshot) {
+                    await this.refreshBankedResets({ expectedCredentials: credentials });
+                } else {
+                    this._emitChange();
+                }
+            })
+            .catch((error) => {
+                if (!this._lifecycleCancellable.is_cancelled())
+                    console.error("Banked reset inventory recovery failed", error);
+            });
+    }
+
     _invalidateBankedResetInventory() {
         this._bankedResetSnapshot = null;
         this._bankedResetCredentials = null;
@@ -646,17 +725,24 @@ export class CodexMonitor {
     async _readAccount(cancellable) {
         const sequence = ++this._accountReadSequence;
         let credentials = null;
+        let errorMessage = null;
+        let cancelled = false;
         try {
             credentials = await getCodexCredentials(cancellable, this._credentialsPath);
             return credentials;
+        } catch (error) {
+            cancelled = isCancellationError(error);
+            if (!cancelled) errorMessage = formatRefreshFailure(error);
+            throw error;
         } finally {
             if (
+                !cancelled &&
                 !cancellable?.is_cancelled() &&
                 !this._lifecycleCancellable.is_cancelled() &&
                 sequence > this._accountAppliedSequence
             ) {
                 this._accountAppliedSequence = sequence;
-                this._setAccount(credentials);
+                this._setAccount(credentials, errorMessage);
             }
         }
     }
@@ -684,14 +770,15 @@ export class CodexMonitor {
         }
     }
 
-    _setAccount(credentials) {
+    _setAccount(credentials, errorMessage = null) {
         const previous = this._accountCredentials;
         const changed = previous && !hasSameCodexAccount(previous, credentials);
         this._accountCredentials = credentials;
         this._usageNotificationState.credentials = credentials;
         if (!changed) {
-            if (!previous && credentials && this._errorMessage) {
-                this._errorMessage = null;
+            this._recoverBankedResetInventory(credentials);
+            if (!previous && this._errorMessage !== errorMessage) {
+                this._errorMessage = errorMessage;
                 this._emitChange();
             }
             return;
@@ -702,9 +789,11 @@ export class CodexMonitor {
         this._snapshot = null;
         this._prediction = null;
         this._history = [];
-        this._errorMessage = null;
+        this._errorMessage = errorMessage;
         this._cachedFailureMessage = null;
         this._bankedResetSnapshot = null;
+        this._bankedResetInventoryRecheck = null;
+        this._bankedResetRecovery = null;
         this._bankedResetCredentials = null;
         this._bankedResetInventoryStale = false;
         this._bankedResetRefreshAttemptAt = null;
@@ -714,6 +803,7 @@ export class CodexMonitor {
         this._withdrawUsageAlerts();
         this._usageNotificationStates.clear();
         this._deferredUsageResets = [];
+        this._recoverBankedResetInventory(credentials);
         this._emitChange();
     }
 
@@ -805,7 +895,12 @@ export class CodexMonitor {
             if (!hasSameCodexAccount(credentials, this._accountCredentials)) return;
             this._snapshot = snapshot;
             await this._loadHistory(cancellable, credentials);
-            cancellable?.set_error_if_cancelled();
+            cancellable.set_error_if_cancelled();
+            if (
+                this._lifecycleCancellable.is_cancelled() ||
+                !hasSameCodexAccount(credentials, this._accountCredentials)
+            )
+                return;
             this._errorMessage = null;
             this._cachedFailureMessage = null;
             await this._loadPrediction(this._snapshot, cancellable, credentials);
@@ -827,7 +922,12 @@ export class CodexMonitor {
             this._usageUnauthorized = isCodexError(error) && error.kind === "unauthorized";
             const failureMessage = formatRefreshFailure(error);
             await this._readAccount(cancellable).catch(() => {});
-            if (this._lifecycleCancellable.is_cancelled() || cancellable?.is_cancelled()) return;
+            if (
+                this._lifecycleCancellable.is_cancelled() ||
+                cancellable.is_cancelled() ||
+                !hasSameCodexAccount(credentials, this._accountCredentials)
+            )
+                return;
             if (this._snapshot) {
                 this._errorMessage = null;
                 this._cachedFailureMessage = failureMessage;
@@ -835,7 +935,12 @@ export class CodexMonitor {
                 const loadedCachedSnapshot =
                     !this._lifecycleCancellable.is_cancelled() &&
                     (await this._loadCachedSnapshotAfterFailure(cancellable));
-                if (this._lifecycleCancellable.is_cancelled() || cancellable.is_cancelled()) return;
+                if (
+                    this._lifecycleCancellable.is_cancelled() ||
+                    cancellable.is_cancelled() ||
+                    !hasSameCodexAccount(credentials, this._accountCredentials)
+                )
+                    return;
                 if (loadedCachedSnapshot) {
                     this._errorMessage = null;
                     this._cachedFailureMessage = failureMessage;

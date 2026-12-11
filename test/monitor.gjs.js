@@ -69,6 +69,7 @@ function createFixture(workflow) {
     const monitor = Object.assign(Object.create(CodexMonitor.prototype), {
         _lifecycleCancellable: new Gio.Cancellable(),
         _accountCredentials: credentials,
+        _bankedResetConsumes: new Map(),
         _unverifiedBankedResetConsumes: new Map(),
         async _readAccount(cancellable) {
             cancellable?.set_error_if_cancelled();

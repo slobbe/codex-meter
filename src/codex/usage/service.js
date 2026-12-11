@@ -24,11 +24,14 @@ import { importLegacyUsage } from "./legacy-usage.js";
 const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const HISTORY_COMPACTION_BATCH = 128;
 const HISTORY_COMPACTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const historyOperations = new Map();
+let historyRecoveryVersion = 0;
 
 export class UsageService {
     #history = null;
     #historyDirectory;
     #previousHistoryDirectory = null;
+    #previousSnapshotPath = null;
     #usesDefaultCredentials;
     #snapshotAccounts = new WeakMap();
 
@@ -42,9 +45,16 @@ export class UsageService {
         this.snapshotPath = SNAPSHOT_PATH;
         this.#historyDirectory = GLib.build_filenamev([STATE_DIR, "codex"]);
         if (this.credentialsPath !== defaultPath && this.credentialsPath !== storageKey) {
+            const previousHash = hashPath(this.credentialsPath);
             this.#previousHistoryDirectory = GLib.build_filenamev([
                 this.#historyDirectory,
-                hashPath(this.credentialsPath),
+                previousHash,
+            ]);
+            this.#previousSnapshotPath = GLib.build_filenamev([
+                CACHE_DIR,
+                "codex",
+                previousHash,
+                "snapshot.json",
             ]);
         }
         if (!this.#usesDefaultCredentials) {
@@ -68,7 +78,10 @@ export class UsageService {
             const fingerprint = credentials.accountFingerprint;
             if (!fingerprint) return null;
             if (importLegacy) await this.#importLegacyUsage(credentials, cancellable);
-            const snapshot = await readSnapshot(cancellable, this.snapshotPath, fingerprint);
+            let snapshot = await readSnapshot(cancellable, this.snapshotPath, fingerprint);
+            if (!snapshot && this.#previousSnapshotPath) {
+                snapshot = await readSnapshot(cancellable, this.#previousSnapshotPath, fingerprint);
+            }
             if (!snapshot) return null;
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
             this.#snapshotAccounts.set(snapshot, credentials);
@@ -165,18 +178,20 @@ export class UsageService {
         if (!this.#legacyImport) {
             const attempt = { fingerprint, promise: null };
             this.#legacyImport = attempt;
-            attempt.promise = importLegacyUsage({
-                credentialsPath: this.credentialsPath,
-                credentials,
-
-                historyPath: GLib.build_filenamev([
-                    this.#historyDirectory,
-                    fingerprint,
-                    "usage-history.jsonl",
-                ]),
-                snapshotPath: this.snapshotPath,
-                cancellable,
-            }).catch((error) => {
+            const historyPath = GLib.build_filenamev([
+                this.#historyDirectory,
+                fingerprint,
+                "usage-history.jsonl",
+            ]);
+            attempt.promise = withHistoryAccess(historyPath, () =>
+                importLegacyUsage({
+                    credentialsPath: this.credentialsPath,
+                    credentials,
+                    historyPath,
+                    snapshotPath: this.snapshotPath,
+                    cancellable,
+                }),
+            ).catch((error) => {
                 if (this.#legacyImport === attempt) this.#legacyImport = null;
                 throw error;
             });
@@ -199,11 +214,14 @@ export class UsageService {
                 discarded: 0,
                 compactAfter: Infinity,
                 rows: [],
+                recoveryError: null,
+                recoveryVersion: 0,
             };
             this.#history = history;
             history.loaded = path
-                ? this.#readAccountHistory(path, fingerprint, cancellable).then((rows) => {
-                      history.rows = rows;
+                ? withHistoryAccess(path, async () => {
+                      await this.#readAccountHistory(history, cancellable);
+                      history.recoveryVersion = historyRecoveryVersion;
                   })
                 : Promise.resolve();
         }
@@ -215,66 +233,100 @@ export class UsageService {
             throw error;
         }
         cancellable?.set_error_if_cancelled();
+        if (history.recoveryError && this.#history === history) this.#history = null;
         this.#pruneHistory(history);
         return history;
     }
 
-    async #readAccountHistory(path, fingerprint, cancellable) {
+    async #readAccountHistory(history, cancellable) {
+        const { path, credentials } = history;
         if (this.#previousHistoryDirectory) {
-            await this.#recoverAliasHistory(path, fingerprint, cancellable);
+            const destination = Gio.File.new_for_path(path);
+            try {
+                const rows = await this.#recoverAliasHistory(destination, credentials, cancellable);
+                if (rows) {
+                    history.rows = rows;
+                    return;
+                }
+            } catch (error) {
+                if (
+                    isCancellationError(error) ||
+                    !(await historyFileInfo(destination, cancellable))
+                )
+                    throw error;
+                // Serve canonical data without repairing or appending over a failed recovery.
+                history.recoveryError = error;
+            }
         }
-        return readHistory(path, cancellable);
+        history.rows = await readHistory(path, cancellable, !history.recoveryError);
     }
 
-    async #recoverAliasHistory(path, fingerprint, cancellable) {
-        const destination = Gio.File.new_for_path(path);
-        try {
-            await callAsync(
-                destination,
-                "query_info",
-                "standard::type",
-                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
-                GLib.PRIORITY_DEFAULT,
-                cancellable,
-            );
-            return;
-        } catch (error) {
-            if (!isNotFoundError(error)) throw error;
-        }
-
+    async #recoverAliasHistory(destination, credentials, cancellable) {
         const previousPath = GLib.build_filenamev([
             this.#previousHistoryDirectory,
-            fingerprint,
+            credentials.accountFingerprint,
             "usage-history.jsonl",
         ]);
         const previous = await readHistory(previousPath, cancellable, false);
-        if (!previous.length) return;
-        const rows = [...new Map(previous.map((row) => [JSON.stringify(row), row])).values()];
+        if (!previous.length) return null;
 
-        // Stage a complete private file beside the destination. Never replace canonical history.
+        const path = destination.get_path();
+        const info = await historyFileInfo(destination, cancellable);
+        const current = info ? await readHistory(path, cancellable, false) : [];
+        const canonical = new Map(current.map((row) => [JSON.stringify(row), row]));
+        const alias = new Map(previous.map((row) => [JSON.stringify(row), row]));
+        for (const key of canonical.keys()) alias.delete(key);
+        // At the retention limit, prefer canonical rows when timestamps tie.
+        const rows = [...alias.values(), ...canonical.values()]
+            .sort(compareHistoryTimestamps)
+            .slice(-MAX_HISTORY_ENTRIES);
+        if (
+            rows.length === current.length &&
+            rows.every((row) => canonical.has(JSON.stringify(row)))
+        )
+            return current;
+
+        // Use the normal private writer to validate the storage directory and stage complete JSONL.
         const stagingPath = `${path}.${GLib.uuid_string_random()}.tmp`;
         const staging = Gio.File.new_for_path(stagingPath);
         try {
             await rewriteHistory(rows, stagingPath, cancellable);
-            await callAsync(
-                staging,
-                "move",
-                destination,
-                Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE,
-                GLib.PRIORITY_DEFAULT,
-                cancellable,
-                null,
-            );
-        } catch (error) {
-            await callAsync(staging, "delete", GLib.PRIORITY_DEFAULT, null).catch(
-                (cleanupError) => {
-                    if (!isNotFoundError(cleanupError)) {
-                        console.error("Unable to remove staged credential history", cleanupError);
-                    }
-                },
-            );
-            if (!error?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS)) throw error;
+            const [, bytes] = info ? await callAsync(staging, "load_contents", cancellable) : [];
+            await getCodexCredentials(cancellable, this.credentialsPath, credentials);
+            historyRecoveryVersion++;
+            if (info) {
+                const latest = await historyFileInfo(destination, cancellable);
+                const etag = info.get_etag();
+                if (!etag || !latest || historyFileVersion(info) !== historyFileVersion(latest))
+                    throw new Error("Canonical history changed during recovery");
+                await callAsync(
+                    destination,
+                    "replace_contents",
+                    bytes,
+                    etag,
+                    false,
+                    Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE,
+                    cancellable,
+                );
+            } else {
+                await callAsync(
+                    staging,
+                    "move",
+                    destination,
+                    Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE,
+                    GLib.PRIORITY_DEFAULT,
+                    cancellable,
+                    null,
+                );
+            }
+        } finally {
+            await callAsync(staging, "delete", GLib.PRIORITY_DEFAULT, null).catch((error) => {
+                if (!isNotFoundError(error)) {
+                    console.error("Unable to remove staged credential history", error);
+                }
+            });
         }
+        return rows;
     }
 
     #pruneHistory(history) {
@@ -302,9 +354,17 @@ export class UsageService {
         const row = normalizeHistoryEntry(toHistoryEntry(snapshot));
         if (!row) return;
         const history = await this.#loadHistory(credentials, cancellable);
-        await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-        if (this.#history !== history) return;
+        if (history.recoveryError) throw history.recoveryError;
+        const persist = async () => {
+            await getCodexCredentials(cancellable, this.credentialsPath, credentials);
+            if (this.#history !== history) return;
+            await this.#persistHistoryRow(history, row, cancellable);
+        };
+        if (history.path) await withHistoryAccess(history.path, persist);
+        else await persist();
+    }
 
+    async #persistHistoryRow(history, row, cancellable) {
         const count = history.rows.length - history.first;
         const lastRow = count ? history.rows.at(-1) : null;
         const allExpired = !count && history.discarded > 0;
@@ -330,7 +390,23 @@ export class UsageService {
                 history.discarded >= HISTORY_COMPACTION_BATCH ||
                 Date.now() >= history.compactAfter
             ) {
-                await rewriteHistory(history.rows.slice(history.first), history.path, cancellable);
+                let retained = history.rows.slice(history.first);
+                // A recovery since this load may have written rows outside this service's cache.
+                const recoveryVersion = historyRecoveryVersion;
+                if (history.recoveryVersion !== recoveryVersion) {
+                    const rows = await readHistory(history.path, cancellable, false);
+                    if (append) rows.push(row);
+                    retained = rows.sort(compareHistoryTimestamps).slice(-MAX_HISTORY_ENTRIES);
+                    await getCodexCredentials(
+                        cancellable,
+                        this.credentialsPath,
+                        history.credentials,
+                    );
+                }
+                await rewriteHistory(retained, history.path, cancellable);
+                history.rows = retained;
+                history.first = 0;
+                history.recoveryVersion = recoveryVersion;
                 history.discarded = 0;
                 history.compactAfter = Infinity;
             } else if (append) {
@@ -359,6 +435,48 @@ export class UsageService {
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
         return predict(history.rows, currentSnapshot, history.first);
     }
+}
+
+async function withHistoryAccess(path, operation) {
+    // Do not replace a file while another service has it open for append or repair.
+    const pending = (historyOperations.get(path) ?? Promise.resolve()).then(operation);
+    const settled = pending.catch(() => {});
+    historyOperations.set(path, settled);
+    try {
+        return await pending;
+    } finally {
+        if (historyOperations.get(path) === settled) historyOperations.delete(path);
+    }
+}
+
+async function historyFileInfo(file, cancellable) {
+    try {
+        return await callAsync(
+            file,
+            "query_info",
+            "standard::type,standard::size,etag::value,unix::device,unix::inode,unix::nlink",
+            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+            GLib.PRIORITY_DEFAULT,
+            cancellable,
+        );
+    } catch (error) {
+        if (isNotFoundError(error)) return null;
+        throw error;
+    }
+}
+
+function historyFileVersion(info) {
+    if (
+        info.get_file_type() !== Gio.FileType.REGULAR ||
+        info.get_attribute_uint32("unix::nlink") !== 1
+    )
+        throw new Error("Not a safe canonical history file");
+    return [
+        info.get_etag(),
+        info.get_size(),
+        info.get_attribute_uint32("unix::device"),
+        info.get_attribute_uint64("unix::inode"),
+    ].join(":");
 }
 
 function hashPath(path) {

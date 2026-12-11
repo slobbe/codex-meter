@@ -62,7 +62,7 @@ jobs:
                   for attempt in {1..20}; do
                     CI_RUN="$(gh api \
                       "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${TAG_SHA}&branch=main&event=push&per_page=1" \
-                      --jq 'if .workflow_runs[0] then (.workflow_runs[0] | [.id, .status, .conclusion, .head_branch] | @tsv) else empty end')"
+                      --jq 'if .workflow_runs[0] then (.workflow_runs[0] | [.id, .status, (.conclusion | if . == null or . == "" then "none" else . end), .head_branch] | @tsv) else empty end')"
 
                     if [[ -z "${CI_RUN}" ]]; then
                       echo "Waiting for CI to start for ${TAG_SHA} (${attempt}/20)"
