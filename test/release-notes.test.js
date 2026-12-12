@@ -1,22 +1,51 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("../.github/release-notes.js", import.meta.url));
+const script = fileURLToPath(new URL("../scripts/changelog.sh", import.meta.url));
 
-function extractNotes(t, changelog, tag) {
+function createDirectory(t) {
     const directory = mkdtempSync(join(tmpdir(), "codex-meter-release-notes-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
+    return directory;
+}
+
+function extractNotes(t, changelog, tag) {
+    const directory = createDirectory(t);
     writeFileSync(join(directory, "CHANGELOG.md"), changelog);
-    return spawnSync(process.execPath, [script, tag], {
+    return spawnSync("bash", [script, "extract", tag], {
         cwd: directory,
         encoding: "utf8",
     });
 }
+
+test("prepare preserves notes and finalize dates only the current nonempty section", (t) => {
+    const cwd = createDirectory(t);
+    const file = join(cwd, "CHANGELOG.md");
+    const run = (...args) => spawnSync("bash", [script, ...args], { cwd, encoding: "utf8" });
+    mkdirSync(join(cwd, "src"));
+    writeFileSync(join(cwd, "package.json"), '{"version":"1.1.0"}');
+    writeFileSync(join(cwd, "src/metadata.json"), '{"version-name":"1.1.0"}');
+    const previous = "## v1.0.0 (2026-01-01)\n\n- First release.\n";
+    writeFileSync(file, `# Changelog\n\n${previous}`);
+
+    assert.equal(run("prepare").status, 0);
+    assert.match(run("finalize", "2026-02-01").stderr, /is empty/);
+    const pending = readFileSync(file, "utf8");
+    assert.equal(pending, `# Changelog\n\n## [Unreleased] v1.1.0\n\n${previous}`);
+    writeFileSync(file, pending.replace(previous, `- New feature.\n\n${previous}`));
+    assert.equal(run("prepare").status, 0);
+    assert.equal(run("finalize", "2026-02-01").status, 0);
+    assert.equal(run("finalize", "2026-02-02").status, 0);
+    assert.equal(
+        readFileSync(file, "utf8"),
+        `# Changelog\n\n## v1.1.0 (2026-02-01)\n\n- New feature.\n\n${previous}`,
+    );
+});
 
 const changelog = `# Changelog
 

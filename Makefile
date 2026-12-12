@@ -19,9 +19,9 @@ help:
 		'' \
 		'Local development commands:' \
 		'  make install                 Build and install a local development build' \
-		'  make reload                  Disable, rebuild, reinstall, enable, and clean' \
 		'  make clean                   Remove the current release zip and local development zip' \
-		'  make prepare VERSION=x.y.z   Update versions and date [Unreleased] notes (no commit or tag)' \
+		'  make reload                  Disable, rebuild, reinstall, enable, and clean' \
+		'  make prepare VERSION=x.y.z   Set the version and start an unreleased changelog section' \
 		'' \
 		'Install GNU Gettext to build the extension and validate translations.' \
 		'Generate the de_DE.UTF-8, es_ES.UTF-8, and ru_RU.UTF-8 locales to run the translation smoke tests.' \
@@ -98,8 +98,9 @@ prepare:
 	fi
 	@npm version $(VERSION) --no-git-tag-version --allow-same-version >/dev/null
 	@sed -i 's/"version-name": "[^"]*"/"version-name": "$(VERSION)"/' src/metadata.json
-	@sed -Ei "s/^## \[Unreleased\]([[:space:]].*)?$$/## v$(VERSION) ($$(date +%F))/" CHANGELOG.md
+	@bash scripts/changelog.sh prepare
 	@echo "Version set to $(VERSION)."
+
 
 pack:
 	@set -eu; \

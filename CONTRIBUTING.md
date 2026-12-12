@@ -9,7 +9,7 @@ Discuss large changes in an issue before you start work.
 
 ## Develop and test
 
-You need Node.js, npm, Make, GJS, GLib tools, and GNU Gettext.
+You need Node.js, npm, Make, Bash, `jq`, GJS, GLib tools, and GNU Gettext.
 For local installation, you also need GNOME Shell and `gnome-extensions`.
 Generate the locales for translation tests.
 

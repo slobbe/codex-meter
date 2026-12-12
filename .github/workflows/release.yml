@@ -62,8 +62,8 @@ jobs:
                   CI_RUN_ID=""
                   for attempt in {1..20}; do
                     CI_RUN="$(gh api \
-                      "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${TAG_SHA}&event=push&per_page=100" \
-                      --jq '(.workflow_runs | map(select(.head_branch == "main" or (.head_branch | test("^dev/[0-9]+\\.[0-9]+\\.[0-9]+$")))) | .[0]) as $run | if $run then ([$run.id, $run.status, ($run.conclusion | if . == null or . == "" then "none" else . end), $run.head_branch] | @tsv) else empty end')"
+                      "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${TAG_SHA}&per_page=100" \
+                      --jq '(.workflow_runs | map(select(.event == "push" or .event == "workflow_dispatch") | select(.head_branch == "main" or (.head_branch | test("^dev/[0-9]+\\.[0-9]+\\.[0-9]+$")))) | .[0]) as $run | if $run then ([$run.id, $run.status, ($run.conclusion | if . == null or . == "" then "none" else . end), $run.head_branch] | @tsv) else empty end')"
 
                     if [[ -z "${CI_RUN}" ]]; then
                       echo "Waiting for CI to start for ${TAG_SHA} (${attempt}/20)"
@@ -124,7 +124,7 @@ jobs:
               shell: bash
               run: |
                   set -euo pipefail
-                  node .github/release-notes.js "${RELEASE_TAG}" > "${RUNNER_TEMP}/release-notes.md"
+                  bash scripts/changelog.sh extract "${RELEASE_TAG}" > "${RUNNER_TEMP}/release-notes.md"
 
             - name: Build extension bundle
               run: make pack
