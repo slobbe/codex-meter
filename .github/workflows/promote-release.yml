@@ -4,7 +4,7 @@ on:
     workflow_dispatch:
         inputs:
             release_branch:
-                description: Release branch to merge, for example release/0.14.0
+                description: Development branch to merge, for example dev/0.14.0
                 required: true
                 type: string
 
@@ -26,7 +26,7 @@ jobs:
               with:
                   fetch-depth: 0
 
-            - name: Validate release branch and metadata
+            - name: Validate development branch and metadata
               id: source
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -35,8 +35,8 @@ jobs:
               run: |
                   set -euo pipefail
 
-                  if [[ ! "${RELEASE_BRANCH}" =~ ^release/([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-                    echo "Release branch must match release/MAJOR.MINOR.PATCH: ${RELEASE_BRANCH}" >&2
+                  if [[ ! "${RELEASE_BRANCH}" =~ ^dev/([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+                    echo "Development branch must match dev/MAJOR.MINOR.PATCH: ${RELEASE_BRANCH}" >&2
                     exit 1
                   fi
 
@@ -58,7 +58,7 @@ jobs:
                   PACKAGE_VERSION="$(jq -r '.version' package.json)"
                   METADATA_VERSION="$(jq -r '."version-name"' src/metadata.json)"
                   if [[ "${PACKAGE_VERSION}" != "${TAG_VERSION}" || "${METADATA_VERSION}" != "${TAG_VERSION}" ]]; then
-                    echo "Release branch version does not match ${TAG}" >&2
+                    echo "Development branch version does not match ${TAG}" >&2
                     exit 1
                   fi
 
@@ -66,7 +66,7 @@ jobs:
                   echo "release_branch=${RELEASE_BRANCH}" >> "${GITHUB_OUTPUT}"
                   echo "release_sha=${RELEASE_SHA}" >> "${GITHUB_OUTPUT}"
 
-            - name: Wait for release branch CI
+            - name: Wait for development branch CI
               env:
                   GH_TOKEN: ${{ github.token }}
                   RELEASE_BRANCH: ${{ steps.source.outputs.release_branch }}
