@@ -73,11 +73,11 @@ const hooks = registerHooks({
         return nextResolve(specifier, context);
     },
 });
-let UsageService;
+let HistoryAccess, UsageService;
 let CodexMonitor;
 let stubs;
 try {
-    ({ UsageService } = await import(serviceUrl));
+    ({ HistoryAccess, UsageService } = await import(serviceUrl));
     ({ CodexMonitor } = await import(monitorUrl));
     stubs = await import(stubUrl);
 } finally {
@@ -204,6 +204,47 @@ for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append"
         assert.deepEqual(monitor.state.history, []);
     });
 }
+
+test("rapid re-enable waits for an interrupted append and drops queued history work", async () => {
+    const entered = deferred();
+    const closed = deferred();
+    let reads = 0;
+    stubs.io.fetch = async () => ioResult("fetch");
+    stubs.io.historyRead = async () => {
+        reads++;
+        return [];
+    };
+    stubs.io.append = async (cancellable) => {
+        entered.resolve();
+        await closed.promise;
+        cancellable.set_error_if_cancelled();
+    };
+    const historyAccess = new HistoryAccess();
+    const monitor = new CodexMonitor(
+        { connect() {}, disconnect() {} },
+        assert.fail,
+        undefined,
+        undefined,
+        {
+            historyAccess,
+        },
+    );
+    const pending = monitor.refreshUsage();
+    await entered.promise;
+    const queued = new UsageService(undefined, historyAccess).readHistory({
+        credentials: stubs.credentials,
+    });
+    const cancelled = assert.rejects(queued, stubs.CancellationError);
+    monitor.stop();
+    const intermediate = new HistoryAccess(historyAccess.stop());
+    const next = new HistoryAccess(intermediate.stop());
+    const restarted = new UsageService(undefined, next).readHistory();
+    await new Promise(setImmediate);
+    assert.equal(reads, 1, "no new reader before the old file closes");
+    closed.resolve();
+    await Promise.all([pending, cancelled, restarted]);
+    assert.equal(reads, 2, "only the new generation reads the file");
+});
 
 for (const stage of ["cacheWrite", "historyRead", "append", "rewrite"]) {
     test(`service preserves the original cancellation error from ${stage}`, async () => {

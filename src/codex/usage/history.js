@@ -99,11 +99,12 @@ export async function readHistory(path = HISTORY_PATH, cancellable = null, repai
 }
 
 /**
- * Append a history row verbatim without parsing or normalizing existing history.
+ * Append one or more history rows without parsing or normalizing existing history.
  * Callers must pre-normalize rows and decide whether appending is appropriate.
  */
 export async function appendHistoryRow(row, path = HISTORY_PATH, cancellable = null) {
-    await appendFile(path, JSON.stringify(row), cancellable);
+    const rows = Array.isArray(row) ? row : [row];
+    await appendFile(path, rows.map((entry) => JSON.stringify(entry)).join("\n"), cancellable);
 }
 
 export async function rewriteHistory(rows, path = HISTORY_PATH, cancellable = null) {

@@ -24,10 +24,44 @@ import { importLegacyUsage } from "./legacy-usage.js";
 const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const HISTORY_COMPACTION_BATCH = 128;
 const HISTORY_COMPACTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const historyOperations = new Map();
-let historyRecoveryVersion = 0;
+
+export class HistoryAccess {
+    #operations = new Map();
+    #cancellable = new Gio.Cancellable();
+    #ready;
+    recoveryVersion = 0;
+
+    constructor(ready = Promise.resolve()) {
+        this.#ready = ready;
+    }
+
+    stop() {
+        this.#cancellable.cancel();
+        // A second disable can occur before this generation starts any I/O.
+        const drained = Promise.all([this.#ready, ...this.#operations.values()]).then(() => {});
+        this.#operations.clear();
+        return drained;
+    }
+
+    async run(path, operation) {
+        this.#cancellable.set_error_if_cancelled();
+        // Do not replace a file while another service has it open for append or repair.
+        const pending = (this.#operations.get(path) ?? this.#ready).then(() => {
+            this.#cancellable.set_error_if_cancelled();
+            return operation();
+        });
+        const settled = pending.catch(() => {});
+        this.#operations.set(path, settled);
+        try {
+            return await pending;
+        } finally {
+            if (this.#operations.get(path) === settled) this.#operations.delete(path);
+        }
+    }
+}
 
 export class UsageService {
+    #historyAccess;
     #history = null;
     #historyDirectory;
     #previousHistoryDirectory = null;
@@ -37,7 +71,8 @@ export class UsageService {
 
     #legacyImport = null;
 
-    constructor(credentialsPath = DEFAULT_CREDENTIALS_PATH) {
+    constructor(credentialsPath = DEFAULT_CREDENTIALS_PATH, historyAccess = new HistoryAccess()) {
+        this.#historyAccess = historyAccess;
         this.credentialsPath = resolveCredentialsPath(credentialsPath);
         const defaultPath = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
         const storageKey = GLib.canonicalize_filename(this.credentialsPath, null);
@@ -183,18 +218,20 @@ export class UsageService {
                 fingerprint,
                 "usage-history.jsonl",
             ]);
-            attempt.promise = withHistoryAccess(historyPath, () =>
-                importLegacyUsage({
-                    credentialsPath: this.credentialsPath,
-                    credentials,
-                    historyPath,
-                    snapshotPath: this.snapshotPath,
-                    cancellable,
-                }),
-            ).catch((error) => {
-                if (this.#legacyImport === attempt) this.#legacyImport = null;
-                throw error;
-            });
+            attempt.promise = this.#historyAccess
+                .run(historyPath, () =>
+                    importLegacyUsage({
+                        credentialsPath: this.credentialsPath,
+                        credentials,
+                        historyPath,
+                        snapshotPath: this.snapshotPath,
+                        cancellable,
+                    }),
+                )
+                .catch((error) => {
+                    if (this.#legacyImport === attempt) this.#legacyImport = null;
+                    throw error;
+                });
         }
         await this.#legacyImport.promise;
     }
@@ -219,9 +256,9 @@ export class UsageService {
             };
             this.#history = history;
             history.loaded = path
-                ? withHistoryAccess(path, async () => {
+                ? this.#historyAccess.run(path, async () => {
                       await this.#readAccountHistory(history, cancellable);
-                      history.recoveryVersion = historyRecoveryVersion;
+                      history.recoveryVersion = this.#historyAccess.recoveryVersion;
                   })
                 : Promise.resolve();
         }
@@ -293,7 +330,7 @@ export class UsageService {
             await rewriteHistory(rows, stagingPath, cancellable);
             const [, bytes] = info ? await callAsync(staging, "load_contents", cancellable) : [];
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-            historyRecoveryVersion++;
+            this.#historyAccess.recoveryVersion++;
             if (info) {
                 const latest = await historyFileInfo(destination, cancellable);
                 const etag = info.get_etag();
@@ -360,7 +397,7 @@ export class UsageService {
             if (this.#history !== history) return;
             await this.#persistHistoryRow(history, row, cancellable);
         };
-        if (history.path) await withHistoryAccess(history.path, persist);
+        if (history.path) await this.#historyAccess.run(history.path, persist);
         else await persist();
     }
 
@@ -369,13 +406,38 @@ export class UsageService {
         const lastRow = count ? history.rows.at(-1) : null;
         const allExpired = !count && history.discarded > 0;
         // After a clock rollback, a full window may already contain only newer rows.
-        const append =
-            Date.parse(row.timestamp) >= Date.now() - MAX_HISTORY_AGE_MS &&
+        const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
+        const append = [];
+        if (
+            Date.parse(row.timestamp) >= minTimestamp &&
             (count < MAX_HISTORY_ENTRIES ||
-                compareHistoryTimestamps(row, history.rows[history.first]) >= 0) &&
-            (!lastRow || !hasSameQuotaValues(lastRow, row));
-        if (append) {
-            history.rows.push(row);
+                compareHistoryTimestamps(row, history.rows[history.first]) >= 0)
+        ) {
+            // Keep the start of a plateau for prediction and its end for activity attribution.
+            // The grid treats flat intervals longer than one hour as unobserved.
+            const hour = 60 * 60 * 1000;
+            const pending = history.pendingRow;
+            const unchanged = lastRow && hasSameQuotaValues(lastRow, row);
+            if (
+                pending &&
+                Date.parse(pending.timestamp) >= minTimestamp &&
+                compareHistoryTimestamps(row, pending) > 0 &&
+                (!unchanged || compareHistoryTimestamps(row, lastRow) > hour)
+            ) {
+                append.push(pending);
+                history.pendingRow = null;
+            }
+            const anchor = append.at(-1) ?? lastRow;
+            if (!unchanged || compareHistoryTimestamps(row, anchor) >= hour) {
+                append.push(row);
+                history.pendingRow = null;
+            } else if (compareHistoryTimestamps(row, history.pendingRow ?? anchor) > 0) {
+                history.pendingRow = row;
+            }
+        }
+
+        if (append.length) {
+            history.rows.push(...append);
             if (lastRow && compareHistoryTimestamps(lastRow, row) > 0) {
                 history.rows = history.rows.slice(history.first).sort(compareHistoryTimestamps);
                 history.first = 0;
@@ -392,10 +454,10 @@ export class UsageService {
             ) {
                 let retained = history.rows.slice(history.first);
                 // A recovery since this load may have written rows outside this service's cache.
-                const recoveryVersion = historyRecoveryVersion;
+                const recoveryVersion = this.#historyAccess.recoveryVersion;
                 if (history.recoveryVersion !== recoveryVersion) {
                     const rows = await readHistory(history.path, cancellable, false);
-                    if (append) rows.push(row);
+                    rows.push(...append);
                     retained = rows.sort(compareHistoryTimestamps).slice(-MAX_HISTORY_ENTRIES);
                     await getCodexCredentials(
                         cancellable,
@@ -409,8 +471,8 @@ export class UsageService {
                 history.recoveryVersion = recoveryVersion;
                 history.discarded = 0;
                 history.compactAfter = Infinity;
-            } else if (append) {
-                await appendHistoryRow(row, history.path, cancellable);
+            } else if (append.length) {
+                await appendHistoryRow(append, history.path, cancellable);
             }
             cancellable?.set_error_if_cancelled();
         } catch (error) {
@@ -434,18 +496,6 @@ export class UsageService {
         const history = await this.#loadHistory(credentials, cancellable);
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
         return predict(history.rows, currentSnapshot, history.first);
-    }
-}
-
-async function withHistoryAccess(path, operation) {
-    // Do not replace a file while another service has it open for append or repair.
-    const pending = (historyOperations.get(path) ?? Promise.resolve()).then(operation);
-    const settled = pending.catch(() => {});
-    historyOperations.set(path, settled);
-    try {
-        return await pending;
-    } finally {
-        if (historyOperations.get(path) === settled) historyOperations.delete(path);
     }
 }
 

@@ -223,6 +223,7 @@ try {
     const finishOpen = Gio.File.prototype.read_finish;
     const replace = Gio.File.prototype.replace_contents_async;
     let usedPercent = 10;
+    let weeklyReset = null;
     let planType = "account-a-plan";
     let afterSend = null;
     const now = Date.now;
@@ -236,9 +237,9 @@ try {
                     limit_reached: false,
                     primary_window: {
                         used_percent: usedPercent,
-                        limit_window_seconds: 18_000,
-                        reset_after_seconds: 9_000,
-                        reset_at: Math.floor(Date.now() / 1000) + 9_000,
+                        limit_window_seconds: weeklyReset ? 604_800 : 18_000,
+                        reset_after_seconds: weeklyReset ? weeklyReset - Date.now() / 1000 : 9_000,
+                        reset_at: weeklyReset ?? Math.floor(Date.now() / 1000) + 9_000,
                     },
                 },
             });
@@ -495,8 +496,44 @@ try {
         );
         print("ok - verified account storage isolation and stable snapshot paths");
 
-        // Seed a full file to exercise rollover without issuing thousands of requests.
         await writeCredentials(authPath, "account-a");
+        const { createActivityGridViewModel } = await import("../src/panel/activity-grid-model.js");
+        const start = new Date(now()).setHours(5, 10, 0, 0);
+        weeklyReset = start / 1000 + 604_800;
+        await rewriteHistory([], historyPath);
+        const idle = new UsageService(authPath);
+        usedPercent = 0;
+        for (const minute of [0, 20, 40, 65, 90]) {
+            Date.now = () => start + minute * 60_000;
+            await idle.refresh();
+        }
+        Date.now = () => start + 110 * 60_000;
+        usedPercent = 10;
+        const increased = await idle.refresh();
+        const reopened = new UsageService(authPath);
+        const observations = await collectHistory(reopened);
+        assertEqual(observations.length, 4, "flat refreshes coalesce into hourly checkpoints");
+        const grid = createActivityGridViewModel(increased, observations);
+        assertEqual(
+            grid.days.at(-1).cells.join(),
+            "empty,high,future,future",
+            "idle block stays empty",
+        );
+        assertEqual(
+            observations.at(-2).timestamp,
+            new Date(start + 90 * 60_000).toISOString(),
+            "last flat sample precedes the increase",
+        );
+        assertEqual(
+            (await idle.predict(increased)).quotas.weekly.estimatedLimitAt,
+            start / 1000 + 110 * 60 * (100 / usedPercent),
+            "prediction keeps the original baseline",
+        );
+        weeklyReset = null;
+        Date.now = now;
+        print("ok - unchanged observations bound activity without moving the prediction baseline");
+
+        // Seed a full file to exercise rollover without issuing thousands of requests.
         const day = 86_400_000;
         const aged = { ...row, timestamp: new Date(now() - 29.5 * day).toISOString() };
         const recent = { ...row, timestamp: new Date(now() - 60_000).toISOString() };

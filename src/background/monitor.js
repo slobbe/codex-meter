@@ -70,7 +70,7 @@ export class CodexMonitor {
         notify,
         credentialsPath = undefined,
         usageNotificationState = { identity: null, states: new Map() },
-        { bankedResetConsumes = new Map(), withdrawUsageAlerts = () => {} } = {},
+        { bankedResetConsumes = new Map(), withdrawUsageAlerts = () => {}, historyAccess } = {},
     ) {
         this._settings = settings;
         this._credentialsPath = credentialsPath;
@@ -85,7 +85,7 @@ export class CodexMonitor {
         this._autoApplyBankedResetOnUsage = values.autoApplyBankedResetOnUsage;
 
         this._bankedResetSkipMinutes = readBankedResetSkipMinutes(settings);
-        this._usageService = new UsageService(credentialsPath);
+        this._usageService = new UsageService(credentialsPath, historyAccess);
         this._accountCredentials = null;
         this._accountReadSequence = 0;
         this._accountAppliedSequence = 0;

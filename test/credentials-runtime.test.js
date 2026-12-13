@@ -22,6 +22,10 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
         ngettext(singular, plural, count) { return count === 1 ? singular : plural; }
         getSettings() { return this.settings; }
     }
+    export class HistoryAccess {
+        constructor(ready) { this.ready = ready; }
+        stop() { return this.drained = Promise.resolve(); }
+    }
     export class CodexMonitor {
         constructor(...args) {
             this.args = args;
@@ -127,6 +131,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 const dependencies = new Set([
     "gi://GLib",
     "./codex/auth/auth.js",
+    "./codex/usage/service.js",
     "resource:///org/gnome/shell/ui/messageTray.js",
     "resource:///org/gnome/shell/ui/main.js",
     "resource:///org/gnome/shell/extensions/extension.js",
@@ -436,6 +441,7 @@ test("A → B → A reuses only A's normalized-path dedup state until disable", 
     const { settings, enable, disable } = fixture(t, "~/first/auth.json");
     enable();
     const stateA = runtime.monitors[0].args[3];
+    const { historyAccess } = runtime.monitors[0].args[4];
     assert.ok(stateA.states instanceof Map);
     assert.equal(stateA.identity, null);
     stateA.identity = "account:account-a";
@@ -449,6 +455,7 @@ test("A → B → A reuses only A's normalized-path dedup state until disable", 
 
     settings.set_string(SETTINGS_CREDENTIALS_PATH, "/accounts/first/./auth.json");
     assert.equal(runtime.monitors[2].args[3], stateA);
+    assert.equal(runtime.monitors[2].args[4].historyAccess, historyAccess);
     assert.deepEqual(stateA.states.get("session"), { warned: true });
     assert.equal(stateA.identity, "account:account-a");
 
@@ -462,6 +469,10 @@ test("A → B → A reuses only A's normalized-path dedup state until disable", 
     stateB.states.set("session", { warned: true });
     disable();
     enable();
+    const next = runtime.monitors[4].args[4].historyAccess;
+    assert.notEqual(next, historyAccess);
+    assert.ok(historyAccess.drained);
+    assert.equal(next.ready, historyAccess.drained);
     assert.notEqual(runtime.monitors[4].args[3], stateB);
     assert.equal(runtime.monitors[4].args[3].states.size, 0);
     assert.equal(runtime.monitors[4].args[3].identity, null);

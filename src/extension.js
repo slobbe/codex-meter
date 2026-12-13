@@ -20,6 +20,7 @@ import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { CodexMonitor } from "./background/monitor.js";
 import { resolveCredentialsPath } from "./codex/auth/auth.js";
+import { HistoryAccess } from "./codex/usage/service.js";
 import { CodexMeterIndicator } from "./panel/indicator.js";
 import { startHttpSession, stopHttpSession } from "./io/http.js";
 import {
@@ -43,6 +44,8 @@ export default class CodexMeterExtension extends Extension {
         this._usageNotificationStatesByPath = new Map();
         this._pendingUsageAlerts = new Set();
         this._bankedResetConsumes = new Map();
+        this._historyAccess = new HistoryAccess(this._historyDrain);
+        this._historyDrain = undefined;
         this._usageNotificationsChangedId = settings.connect(
             `changed::${SETTINGS_USAGE_NOTIFICATIONS}`,
             () => {
@@ -83,6 +86,7 @@ export default class CodexMeterExtension extends Extension {
             notificationStates,
             {
                 bankedResetConsumes: this._bankedResetConsumes,
+                historyAccess: this._historyAccess,
                 withdrawUsageAlerts: () => {
                     if (this._monitor === monitor) this._withdrawUsageAlerts();
                 },
@@ -102,6 +106,12 @@ export default class CodexMeterExtension extends Extension {
         this._credentialsChangedId = null;
         this._usageNotificationsChangedId = null;
         this._stopRuntime();
+        const drain = this._historyAccess.stop();
+        this._historyAccess = null;
+        this._historyDrain = drain;
+        drain.then(() => {
+            if (this._historyDrain === drain) this._historyDrain = undefined;
+        });
         for (const { pending } of this._bankedResetConsumes.values()) {
             for (const cancellable of pending) cancellable.cancel();
         }
