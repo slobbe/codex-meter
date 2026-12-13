@@ -76,9 +76,9 @@ export function readSettings(settings) {
             settings.get_string(SETTINGS_PERCENT_DISPLAY_MODE) === "left" ? "left" : "used",
         backgroundRefreshIntervalSeconds: getBackgroundRefreshIntervalSeconds(settings),
         autoApplyBankedReset: settings.get_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET),
-        autoApplyBankedResetOnUsage: settings.get_boolean(
-            SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-        ),
+        autoApplyBankedResetOnUsage:
+            settings.get_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE) &&
+            settings.get_boolean(SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED),
 
         usageNotifications: settings.get_boolean(SETTINGS_USAGE_NOTIFICATIONS),
         usageNotificationThreshold: settings.get_uint(SETTINGS_USAGE_NOTIFICATION_THRESHOLD),

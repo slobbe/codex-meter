@@ -603,6 +603,27 @@ test("reset alerts require observed exhaustion and a passed, advanced scheduled 
     }
 });
 
+test("only the latest dropped reset retries after multiple exhausted cycles", (t) => {
+    let now = 1_000;
+    t.mock.method(Date, "now", () => now * 1000);
+    const { monitor, notifications } = fixture((message, settle) =>
+        settle(!message.endsWith(" reset.")),
+    );
+    enableNotifications(monitor);
+    const notify = (usedPercent, resetAt) =>
+        monitor._notifyUsage({ quotas: [notificationQuota(usedPercent, { resetAt })] });
+
+    for (const deadline of [2_000, 3_000, 4_000]) {
+        notify(100, deadline);
+        now = deadline + 1;
+        notify(0, deadline + 1_000);
+    }
+    notifications.length = 0;
+    notify(0, 5_000);
+    assert.deepEqual(notifications, ["5 hours usage window reset."]);
+    monitor.stop();
+});
+
 test("reset delivery survives cycle and monitor replacement, with retries only after drops", (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);

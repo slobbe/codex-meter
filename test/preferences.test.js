@@ -788,7 +788,7 @@ test("migration requires a new low-quota opt-in once and preserves expiry redemp
 
         settings.set_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, true);
         migrateSettings(settings);
-        assert.equal(settings.get_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE), true);
+        assert.equal(readSettings(settings).autoApplyBankedResetOnUsage, true);
     }
 });
 
@@ -800,6 +800,7 @@ test("migration retries a rejected low-quota opt-out before marking it complete"
     settings.rejected.add(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE);
     migrateSettings(settings);
     assert.equal(settings.get_boolean(SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED), false);
+    assert.equal(readSettings(settings).autoApplyBankedResetOnUsage, false);
     settings.rejected.clear();
     migrateSettings(settings);
     assert.equal(settings.get_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE), false);

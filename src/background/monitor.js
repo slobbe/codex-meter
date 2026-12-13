@@ -859,9 +859,9 @@ export class CodexMonitor {
         this._autoApplyUsageChangedId = this._settings.connect(
             `changed::${SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE}`,
             () => {
-                this._autoApplyBankedResetOnUsage = this._settings.get_boolean(
-                    SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-                );
+                this._autoApplyBankedResetOnUsage = readSettings(
+                    this._settings,
+                ).autoApplyBankedResetOnUsage;
                 if (!this._autoApplyBankedReset) this._autoApplyBankedResetCancellable?.cancel();
             },
         );
@@ -1075,7 +1075,7 @@ export class CodexMonitor {
             const remaining = Math.max(0, 100 - quota.usedPercent);
             const exhausted = remaining === 0;
             let state = states.get(quota.id);
-            const resetAlerts = state?.resetAlerts ?? [];
+
             // Ignore one-second API deadline jitter when identifying a new cycle.
             if (
                 !state ||
@@ -1092,12 +1092,12 @@ export class CodexMonitor {
                     exhausted: false,
                     observedExhausted: state?.observedExhausted,
                     observedResetAt: state?.observedResetAt,
+                    resetAlert: state?.resetAlert,
                 };
                 states.set(quota.id, state);
             }
             state.usedPercent = quota.usedPercent;
-            // Reset observations and delivery reservations outlive notification cycles.
-            state.resetAlerts = resetAlerts;
+
             if (exhausted) {
                 // A displayed window alert also explains this account-wide episode.
                 const markAccountExplained = () => {
@@ -1165,18 +1165,17 @@ export class CodexMonitor {
                 quota.resetAt > state.observedResetAt &&
                 quota.usedPercent < 100
             ) {
-                state.resetAlerts.push({
+                // Late acknowledgments must only settle the reset they belong to.
+                state.resetAlert = {
                     message: format(_("%s usage window reset."), getUsageQuotaLabel(quota)),
                     shown: false,
-                });
+                };
             }
             state.observedExhausted = quota.usedPercent >= 100;
             state.observedResetAt = quota.resetAt ?? null;
-            state.resetAlerts = state.resetAlerts.filter((alert) => alert.shown !== true);
-            if ((quota.resetAt ?? Infinity) <= now) continue;
-            for (const alert of state.resetAlerts) {
-                if (!alert.shown) queueUsageAlert(this._notify, alert, "shown", alert.message);
-            }
+            const alert = state.resetAlert;
+            if (alert?.shown === false && (quota.resetAt ?? Infinity) > now)
+                queueUsageAlert(this._notify, alert, "shown", alert.message);
         }
     }
 
