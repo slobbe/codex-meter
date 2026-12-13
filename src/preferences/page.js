@@ -7,6 +7,7 @@ import { getCodexCredentials } from "../codex/auth/auth.js";
 import { isCodexError } from "../codex/error.js";
 import {
     getBankedResetSkipMinutes,
+    getDistinctUsageQuotaLabel,
     getUsageQuotaLabel,
     sortUsageQuotas,
 } from "../codex/usage/model.js";
@@ -394,16 +395,13 @@ function createSkipPeriodsRow(settings, settingsSignalIds) {
                 : _("Refresh usage to see your windows.");
 
             const overrides = readBankedResetSkipMinutes(settings);
-            for (const quota of windows) {
-                const duplicateLabel = windows.some(
-                    (other) => other.id !== quota.id && other.label === quota.label,
-                );
+            const windowLabel = (quota) => {
                 const label =
                     quota.limitWindowSeconds === 18_000 ? _("5 hour") : getUsageQuotaLabel(quota);
-                const windowLabel = /\bwindow$/i.test(label)
-                    ? label
-                    : format(_("%s window"), label);
-                const title = duplicateLabel ? `${windowLabel} (${quota.id})` : windowLabel;
+                return /\bwindow$/i.test(label) ? label : format(_("%s window"), label);
+            };
+            for (const quota of windows) {
+                const title = getDistinctUsageQuotaLabel(quota, windows, windowLabel);
                 const maxMinutes = Math.ceil((quota.limitWindowSeconds ?? 604_800) / 60);
                 const subtitle =
                     quota.limitWindowSeconds > 0

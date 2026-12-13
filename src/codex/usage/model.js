@@ -65,6 +65,17 @@ export function getUsageQuotaLabel(quota, deriveFromDuration = false) {
     return quota?.label ? _(quota.label) : _("Usage");
 }
 
+/**
+ * @param {UsageQuota} quota
+ * @param {UsageQuota[]} quotas All windows in the snapshot, before filtering.
+ * @param {(quota: UsageQuota) => string} [labelFor]
+ */
+export function getDistinctUsageQuotaLabel(quota, quotas, labelFor = getUsageQuotaLabel) {
+    const label = labelFor(quota);
+    const duplicate = quotas.some((other) => other.id !== quota.id && labelFor(other) === label);
+    return duplicate ? `${label} (${quota.id})` : label;
+}
+
 /** @param {number} seconds */
 export function getUsageWindowId(seconds) {
     return seconds === 18_000 ? "session" : seconds === 604_800 ? "weekly" : `window-${seconds}`;

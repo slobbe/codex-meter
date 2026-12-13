@@ -442,15 +442,15 @@ test("notifications track windows independently and ignore expired windows", () 
     enableNotifications(monitor);
     const snapshot = {
         quotas: [
-            notificationQuota(100, { id: "expired", resetAt: 1 }),
-            notificationQuota(91),
+            notificationQuota(100, { id: "session-primary_window", resetAt: 1 }),
+            notificationQuota(91, { id: "session-secondary_window" }),
             notificationQuota(100, { id: "weekly", label: "Weekly" }),
         ],
     };
     monitor._notifyUsage(snapshot);
     monitor._notifyUsage(snapshot);
     assert.deepEqual(notifications, [
-        "5 hours usage window is running low: 9% left.",
+        "5 hours (session-secondary_window) usage window is running low: 9% left.",
         "Weekly usage window exhausted.",
     ]);
 });
@@ -621,6 +621,11 @@ test("only the latest dropped reset retries after multiple exhausted cycles", (t
     notifications.length = 0;
     notify(0, 5_000);
     assert.deepEqual(notifications, ["5 hours usage window reset."]);
+
+    notifications.length = 0;
+    notify(100, 5_000);
+    notify(50, 5_000);
+    assert.deepEqual(notifications, ["5 hours usage window exhausted."]);
     monitor.stop();
 });
 

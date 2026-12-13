@@ -14,7 +14,7 @@ import {
 } from "../preferences/settings.js";
 import {
     getBankedResetSkipMinutes,
-    getUsageQuotaLabel,
+    getDistinctUsageQuotaLabel,
     getImminentResetSeconds,
 } from "../codex/usage/model.js";
 import { getCodexCredentials, hasSameCodexAccount } from "../codex/auth/auth.js";
@@ -1111,7 +1111,10 @@ export class CodexMonitor {
                         this._notify,
                         state,
                         "exhausted",
-                        format(_("%s usage window exhausted."), getUsageQuotaLabel(quota)),
+                        format(
+                            _("%s usage window exhausted."),
+                            getDistinctUsageQuotaLabel(quota, snapshot.quotas),
+                        ),
                         markAccountExplained,
                     );
                 }
@@ -1126,7 +1129,7 @@ export class CodexMonitor {
                     "warned",
                     format(
                         _("%s usage window is running low: %s left."),
-                        getUsageQuotaLabel(quota),
+                        getDistinctUsageQuotaLabel(quota, snapshot.quotas),
                         `${Number(remaining.toFixed(1)).toLocaleString()}%`,
                     ),
                 );
@@ -1157,21 +1160,26 @@ export class CodexMonitor {
             if ((quota.resetAt ?? Infinity) <= observedAt) continue;
             const state = this._usageNotificationStates.get(quota.id);
             if (!state) continue;
-            if (
+            const exhausted = quota.usedPercent >= 100;
+            if (exhausted) {
+                state.resetAlert = null;
+            } else if (
                 state.observedExhausted &&
                 Number.isFinite(state.observedResetAt) &&
                 state.observedResetAt <= observedAt &&
                 quota.resetAt > now &&
-                quota.resetAt > state.observedResetAt &&
-                quota.usedPercent < 100
+                quota.resetAt > state.observedResetAt
             ) {
                 // Late acknowledgments must only settle the reset they belong to.
                 state.resetAlert = {
-                    message: format(_("%s usage window reset."), getUsageQuotaLabel(quota)),
+                    message: format(
+                        _("%s usage window reset."),
+                        getDistinctUsageQuotaLabel(quota, snapshot.quotas),
+                    ),
                     shown: false,
                 };
             }
-            state.observedExhausted = quota.usedPercent >= 100;
+            state.observedExhausted = exhausted;
             state.observedResetAt = quota.resetAt ?? null;
             const alert = state.resetAlert;
             if (alert?.shown === false && (quota.resetAt ?? Infinity) > now)

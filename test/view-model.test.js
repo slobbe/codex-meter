@@ -20,6 +20,29 @@ const sessionQuota = {
     resetAt: 1_700_014_400,
 };
 
+test("menu and panel add IDs only to duplicate quota labels", () => {
+    const snapshot = {
+        quotas: [
+            { id: "weekly", label: "Weekly", limitWindowSeconds: 604_800, usedPercent: 10 },
+            ...["session-primary_window", "session-secondary_window"].map((id) => ({
+                ...sessionQuota,
+                id,
+                label: "5 hours",
+                limitWindowSeconds: 18_000,
+            })),
+        ],
+    };
+    const settings = { percentDisplayMode: "used" };
+    assert.deepEqual(
+        createMenuViewModel(settings, snapshot).usageItems.map((item) => item.title),
+        ["5 hours (session-primary_window)", "5 hours (session-secondary_window)", "Weekly"],
+    );
+    assert.equal(
+        createPanelBarViewModel(settings, snapshot).accessibleDescription,
+        "5 hours (session-primary_window): 40% used. 5 hours (session-secondary_window): 40% used. Weekly: 10% used",
+    );
+});
+
 test("shows only a loading label and hides errors and empty snapshots in the panel", () => {
     for (const topPanelDisplayMode of ["bars", "circular-bars", "percentages"]) {
         for (const percentDisplayMode of ["used", "left"]) {
@@ -784,4 +807,19 @@ test("keeps cached data visible with refresh failure status", () => {
     assert.equal(viewModel.statusTitle, "Showing cached data");
     assert.equal(viewModel.statusMessage, "Refresh failed: Network unavailable");
     assert.equal(viewModel.usageItems[0].value, "40%");
+});
+
+test("advances the elapsed marker between quota refreshes", (t) => {
+    const quota = { ...sessionQuota, limitWindowSeconds: 18_000 };
+    let now = quota.resetAt - quota.resetAfterSeconds;
+    t.mock.method(Date, "now", () => now * 1000);
+    const marker = () =>
+        createMenuViewModel({ percentDisplayMode: "used" }, { quotas: [quota] }, null).usageItems[0]
+            .displayBaselinePercentValue;
+
+    assert.equal(marker(), 20);
+    now += 3_600;
+    assert.equal(marker(), 40);
+    now = quota.resetAt;
+    assert.equal(marker(), 100);
 });

@@ -1,5 +1,9 @@
 import { _, format, N_ } from "../i18n.js";
-import { getUsageQuotaLabel, sortUsageQuotas } from "../codex/usage/model.js";
+import {
+    getDistinctUsageQuotaLabel,
+    getUsageQuotaLabel,
+    sortUsageQuotas,
+} from "../codex/usage/model.js";
 import { createActivityGridViewModel } from "./activity-grid-model.js";
 
 export function createPanelBarViewModel(settings, snapshot, errorMessage, prediction = null) {
@@ -41,7 +45,8 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
                                 percentDisplayMode,
                             )
                           : _("unavailable");
-                      const usage = format(_("%s: %s"), getUsageQuotaLabel(quota), value);
+                      const label = getDistinctUsageQuotaLabel(quota, quotas);
+                      const usage = format(_("%s: %s"), label, value);
                       const pace = showBars
                           ? formatLimitPrediction(prediction?.quotas?.[quota.id], quota)
                           : "";
@@ -98,7 +103,7 @@ export function createMenuViewModel(
         loading: false,
         usageItems: quotas.map((quota) => ({
             id: quota.id,
-            ...createQuotaRowViewModel(quota, prediction, percentDisplayMode),
+            ...createQuotaRowViewModel(quota, quotas, prediction, percentDisplayMode),
         })),
         accountType: formatPlan(snapshot.planType),
         refreshLabel,
@@ -106,11 +111,11 @@ export function createMenuViewModel(
     };
 }
 
-function createQuotaRowViewModel(quota, prediction, percentDisplayMode) {
+function createQuotaRowViewModel(quota, quotas, prediction, percentDisplayMode) {
     const quotaPrediction = prediction?.quotas?.[quota.id];
     return createUsageItemViewModel({
         visible: Boolean(quota),
-        title: getUsageQuotaLabel(quota, true),
+        title: getDistinctUsageQuotaLabel(quota, quotas, (q) => getUsageQuotaLabel(q, true)),
         value: formatPercentForDisplay(quota?.usedPercent, percentDisplayMode),
         prediction: formatLimitPrediction(quotaPrediction, quota),
         reset: formatReset(quota),
@@ -169,7 +174,8 @@ export function calculateBarMarkerPosition(trackWidth, markerWidth, percentValue
 
 export function calculateBaselinePercent(quota) {
     if (!quota) return null;
-    const { limitWindowSeconds, resetAfterSeconds } = quota;
+    const { limitWindowSeconds } = quota;
+    const resetAfterSeconds = secondsUntil(quota.resetAt) ?? quota.resetAfterSeconds;
     if (
         !Number.isFinite(limitWindowSeconds) ||
         !Number.isFinite(resetAfterSeconds) ||

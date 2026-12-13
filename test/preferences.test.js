@@ -1122,6 +1122,13 @@ test("duplicate windows inherit the session skip until individually overridden",
     const page = createPreferencesPage(settings, metadata, window);
     await new Promise(setImmediate);
     const [primary, secondary] = page.children[2].children[2].children;
+    assert.deepEqual(
+        [primary.title, secondary.title],
+        [
+            "5 hour window (session-primary_window) (minutes)",
+            "5 hour window (session-secondary_window) (minutes)",
+        ],
+    );
     assert.deepEqual([primary.value, secondary.value], [300, 300]);
     primary.value = 0;
     primary.emit("notify::value");

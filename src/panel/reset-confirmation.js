@@ -4,8 +4,8 @@ import St from "gi://St";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
 import {
     getBankedResetSkipMinutes,
+    getDistinctUsageQuotaLabel,
     getImminentResetSeconds,
-    getUsageQuotaLabel,
 } from "../codex/usage/model.js";
 import { formatResetConfirmationDate } from "./reset-confirmation-date.js";
 import { formatDuration, formatResetType } from "./view-model.js";
@@ -44,10 +44,11 @@ export function showBankedResetConfirmation(
         const secondsLeft = getImminentResetSeconds(quota, nowSeconds, skipMinutes);
         if (secondsLeft === null) continue;
         resetsSoon = true;
+        const label = getDistinctUsageQuotaLabel(quota, quotas);
         const countdown = secondsLeft < 60 ? _("less than 1 minute") : formatDuration(secondsLeft);
         content.add_child(
             createWrappingLabel(
-                format(_("%s window: resets in %s."), getUsageQuotaLabel(quota), countdown),
+                format(_("%s window: resets in %s."), label, countdown),
                 "cx-reset-dialog-message",
             ),
         );

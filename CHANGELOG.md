@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- Added window IDs to distinguish usage windows with the same label.
 - Limited credentials files to 1 MiB. Larger files now show an error.
 
 ### Fixed
@@ -17,7 +18,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Fixed incorrect activity in idle periods after usage increased.
 - Fixed arrow key navigation in the activity grid.
 - Prevented redemption requests for resets that expire or become unavailable during confirmation.
-- Corrected the reset countdown when reopening the menu between usage refreshes.
+- Stopped retrying missed reset notifications after the window runs out of quota again.
+- Corrected the reset countdown and baseline marker when reopening the menu between usage refreshes.
 - Fixed missing activity when the reported reset time changes by one second.
 
 ## v0.14.0 (2026-12-11)
