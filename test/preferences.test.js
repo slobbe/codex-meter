@@ -1107,6 +1107,31 @@ test("usage auto-redemption schema is opt-in and has no threshold setting", () =
     assert.doesNotMatch(schema, /<key name="auto-apply-banked-reset-usage-threshold"/);
 });
 
+test("duplicate windows inherit the session skip until individually overridden", async (t) => {
+    const settings = settingsFixture();
+    const key = SETTINGS_BANKED_RESET_SKIP_MINUTES;
+    settings.set_value(key, new toolkit.Variant("a{su}", { session: 300 }));
+    const quotas = ["session-primary_window", "session-secondary_window"].map((id) => ({
+        id,
+        label: "5 hours",
+        limitWindowSeconds: 18_000,
+    }));
+    t.mock.method(cache, "read", async () => ({ quotas }));
+    const window = windowFixture();
+    const page = createPreferencesPage(settings, metadata, window);
+    await new Promise(setImmediate);
+    const [primary, secondary] = page.children[2].children[2].children;
+    assert.deepEqual([primary.value, secondary.value], [300, 300]);
+    primary.value = 0;
+    primary.emit("notify::value");
+    assert.deepEqual(settings.get_value(key).deep_unpack(), {
+        session: 300,
+        "session-primary_window": 0,
+    });
+    assert.deepEqual([primary.value, secondary.value], [0, 300]);
+    window.close();
+});
+
 test("skip inputs display minutes and persist independent window overrides", async (t) => {
     const settings = settingsFixture({ [SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE]: true });
     const window = windowFixture();

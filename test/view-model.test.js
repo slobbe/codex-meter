@@ -540,12 +540,13 @@ test("formats reset durations independently of the quota window", () => {
     assert.equal(formatReset({ resetAfterSeconds: 86_460 }), "resets in 1d");
 });
 
-test("formats absolute resets by duration rather than row position", () => {
+test("formats absolute resets by duration rather than row position", (t) => {
     const resetAt = 1_700_014_400;
+    t.mock.method(Date, "now", () => (resetAt - 1_200) * 1000);
     const settings = { percentDisplayMode: "used" };
     for (const limitWindowSeconds of [3_600, 18_000, 86_399, 86_400, 604_800]) {
         const quota = { id: "custom", limitWindowSeconds, resetAt, resetAfterSeconds: 1_500 };
-        const expected = `resets in 25m\n(${formatTimestamp(
+        const expected = `resets in 20m\n(${formatTimestamp(
             new Date(resetAt * 1000).toISOString(),
             limitWindowSeconds >= 86_400,
         )})`;
@@ -560,13 +561,15 @@ test("formats absolute resets by duration rather than row position", () => {
     }
 });
 
-test("puts an absolute reset on a second line when the relative reset is unknown", () => {
+test("counts down to the reset timestamp and stops at zero", (t) => {
     const resetAt = 1_700_014_400;
+    const quota = { limitWindowSeconds: 604_800, resetAt };
     const absolute = formatTimestamp(new Date(resetAt * 1000).toISOString(), true);
-    assert.equal(
-        formatReset({ limitWindowSeconds: 604_800, resetAt }),
-        `resets in --\n(${absolute})`,
-    );
+    let now = resetAt - 600;
+    t.mock.method(Date, "now", () => now * 1000);
+    assert.equal(formatReset(quota), `resets in 10m\n(${absolute})`);
+    now = resetAt + 60;
+    assert.equal(formatReset({ ...quota, resetAfterSeconds: 600 }), `resets in 0m\n(${absolute})`);
 });
 
 test("formats reached limits explicitly", () => {

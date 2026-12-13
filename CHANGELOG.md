@@ -10,6 +10,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Limited credentials files to 1 MiB. Larger files now show an error.
 
+### Fixed
+
+- Preserved auto-redemption skip periods when the number of usage windows with the same duration changes.
+- Corrected the reset countdown when reopening the menu between usage refreshes.
+- Fixed missing activity when the reported reset time changes by one second.
+
 ## v0.14.0 (2026-12-11)
 
 ### Added

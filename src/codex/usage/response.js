@@ -2,7 +2,7 @@ import { _ } from "../../i18n.js";
 // @ts-check
 
 import { CodexError } from "../error.js";
-import { getUsageWindowMetadata, sortUsageQuotas } from "./model.js";
+import { getUsageWindowId, getUsageWindowMetadata, sortUsageQuotas } from "./model.js";
 
 /** @typedef {import("../../../types/index.js").UsageSnapshot} UsageSnapshot */
 
@@ -93,11 +93,8 @@ function toUsageQuotas(api) {
  */
 function toUsageQuota(window, limitReached) {
     const seconds = window.limit_window_seconds;
-    const id =
-        seconds === 18_000 ? "session" : seconds === 604_800 ? "weekly" : `window-${seconds}`;
-
     return {
-        id,
+        id: getUsageWindowId(seconds),
         ...getUsageWindowMetadata(seconds),
         usedPercent: window.used_percent,
         limitWindowSeconds: window.limit_window_seconds,

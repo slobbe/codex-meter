@@ -65,15 +65,30 @@ export function getUsageQuotaLabel(quota, deriveFromDuration = false) {
     return quota?.label ? _(quota.label) : _("Usage");
 }
 
+/** @param {number} seconds */
+export function getUsageWindowId(seconds) {
+    return seconds === 18_000 ? "session" : seconds === 604_800 ? "weekly" : `window-${seconds}`;
+}
+
 /**
  * @param {UsageQuota} quota
  * @param {Record<string, number>} overrides Skip periods in minutes, by window ID
  */
 export function getBankedResetSkipMinutes({ id, limitWindowSeconds }, overrides = {}) {
     if (Object.hasOwn(overrides, id)) return overrides[id];
-    if (limitWindowSeconds === 18_000) return 30;
-    if (limitWindowSeconds === 604_800) return 12 * 60;
-    return 0;
+    if (limitWindowSeconds == null) return 0;
+
+    const baseId = getUsageWindowId(limitWindowSeconds);
+    let minutes = limitWindowSeconds === 18_000 ? 30 : limitWindowSeconds === 604_800 ? 720 : 0;
+    /** @param {string} key */
+    const isDuplicate = (key) => key?.startsWith(`${baseId}-`) && key.endsWith("_window");
+    if (id !== baseId) return isDuplicate(id) ? (overrides[baseId] ?? minutes) : minutes;
+
+    // A single window no longer identifies which API field survived. Do not shorten its skip.
+    for (const [key, value] of Object.entries(overrides)) {
+        if (isDuplicate(key)) minutes = Math.max(minutes, value);
+    }
+    return minutes;
 }
 
 /**

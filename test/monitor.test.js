@@ -964,6 +964,33 @@ for (const [windowSeconds, graceSeconds] of [
     });
 }
 
+test("usage auto-apply respects disabled sessions as five-hour windows split and merge", () => {
+    const { monitor, callbacks, settings } = fixture();
+    const snapshot = enableUsageAutoApply(monitor);
+    settings.bankedResetSkipMinutes = { session: 300 };
+    callbacks.get("changed::banked-reset-skip-minutes")();
+    const window = {
+        limit_window_seconds: 18_000,
+        used_percent: 99,
+        reset_at: 9_999_999_999,
+        reset_after_seconds: 18_000,
+    };
+    const rate_limit = { limit_reached: false, primary_window: window, secondary_window: window };
+    snapshot.quotas = toUsageSnapshot({ plan_type: "plus", rate_limit }).quotas;
+    assert.equal(monitor._usageNeedsBankedReset(snapshot), false);
+
+    settings.bankedResetSkipMinutes = {
+        "session-primary_window": 0,
+        "session-secondary_window": 300,
+    };
+    callbacks.get("changed::banked-reset-skip-minutes")();
+    snapshot.quotas = toUsageSnapshot({
+        plan_type: "plus",
+        rate_limit: { ...rate_limit, primary_window: null },
+    }).quotas;
+    assert.equal(monitor._usageNeedsBankedReset(snapshot), false);
+});
+
 test("a full-window skip disables only that window even without a reset time", () => {
     const { monitor, callbacks, settings } = fixture();
     const snapshot = enableUsageAutoApply(monitor);

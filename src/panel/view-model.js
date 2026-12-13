@@ -209,7 +209,7 @@ export function formatReset(quota) {
     if (!quota) return _("resets in --");
     if (quota.resetDescription) return quota.resetDescription;
     const useDate = quota.limitWindowSeconds >= 86_400;
-    const relative = formatDuration(quota.resetAfterSeconds);
+    const relative = formatDuration(secondsUntil(quota.resetAt) ?? quota.resetAfterSeconds);
     const absolute = formatUnixTimestamp(quota.resetAt, useDate);
     if (relative === "--" && absolute === "--") return _("resets in --");
     if (relative === "--") return format(_("resets in --\n(%s)"), absolute);

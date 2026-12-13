@@ -74,7 +74,7 @@ export function createActivityGridViewModel(
         const reset =
             previous.resetAt != null &&
             ((previous.timestamp < previous.resetAt && previous.resetAt <= current.timestamp) ||
-                (current.resetAt != null && previous.resetAt !== current.resetAt));
+                (current.resetAt != null && Math.abs(previous.resetAt - current.resetAt) > 1));
         if (delta < 0 || reset || duration > WEEK_SECONDS) continue;
         if (delta === 0 && duration > MAX_EMPTY_GAP_SECONDS) continue;
 

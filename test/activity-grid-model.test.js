@@ -108,6 +108,22 @@ for (const [season, month, day] of [
     });
 }
 
+test("ignores one-second deadline jitter unless the interval reaches the reset", () => {
+    function grid(resetAt, shift) {
+        const history = [
+            entry(time(22, 7), 10, "weekly", resetAt),
+            entry(time(22, 8), 12, "weekly", resetAt + shift),
+        ];
+        return createActivityGridViewModel(null, history, now);
+    }
+
+    for (const shift of [-1, 1]) {
+        assert.equal(grid(time(22, 9), shift).visible, true);
+    }
+    assert.deepEqual(grid(time(22, 8), 1), hidden);
+    assert.deepEqual(grid(time(22, 9), 2), hidden);
+});
+
 test("leaves resets and long flat gaps unknown", () => {
     const history = [
         entry(time(20, 18), 16),

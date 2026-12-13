@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getUsageWindowMetadata, sortUsageQuotas } from "../src/codex/usage/model.js";
+import {
+    getBankedResetSkipMinutes,
+    getUsageWindowMetadata,
+    sortUsageQuotas,
+} from "../src/codex/usage/model.js";
+
+test("a merged window uses the longest matching skip unless explicitly configured", () => {
+    const quota = { id: "window-3600", limitWindowSeconds: 3_600 };
+    const overrides = {
+        "window-3600-alpha_window": 45,
+        "window-3600-beta_window": 10,
+        "window-36000-alpha_window": 600,
+    };
+    assert.equal(getBankedResetSkipMinutes(quota, overrides), 45);
+    assert.equal(getBankedResetSkipMinutes(quota, { ...overrides, "window-3600": 0 }), 0);
+});
 
 test("sorts quotas shortest first without mutating the input or quota objects", () => {
     const weekly = Object.freeze({ id: "weekly", limitWindowSeconds: 604_800 });
