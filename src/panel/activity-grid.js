@@ -19,7 +19,13 @@ const TIME_BANDS = [
 
 export class ActivityGrid {
     constructor() {
-        this.item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: true });
+        // Clutter skips non-reactive actors during key event capture.
+        this.item = new PopupMenu.PopupBaseMenuItem({
+            reactive: true,
+            activate: false,
+            hover: false,
+            can_focus: true,
+        });
         this.item.accessible_role = Atk.Role.SECTION;
         this.item.get_accessible().set_description(_("Use arrow keys to inspect activity."));
         this.item.hide();

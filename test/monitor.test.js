@@ -133,6 +133,7 @@ function fixture(deliver = (_message, settle) => settle?.(true), schedule = {}) 
 }
 
 function confirmManualReset(monitor, creditId) {
+    monitor._bankedResetSnapshot ??= { credits: [{ id: creditId, status: "available" }] };
     monitor._bankedResetPreparation = { creditId, credentials };
     return monitor.redeemBankedReset(creditId);
 }

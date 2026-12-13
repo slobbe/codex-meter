@@ -229,7 +229,8 @@ test("shows activity details on hover or with arrow keys from one focus stop", a
     assert.equal(titleLabel.text, title);
     assert.equal(box.children.length, 2, "the activity summary is not shown below the grid");
     assert.equal(menu.trendItem.can_focus, true);
-    assert.equal(menu.trendItem.reactive, false);
+    assert.equal(menu.trendItem.reactive, true, "Clutter must deliver key events to the grid");
+    assert.equal(menu.trendItem.activate, false);
     assert.equal(menu.trendItem.accessible_name, `${title}. ${summary}`);
     assert.equal(grid.x_expand, true);
     assert.equal(layout.column_spacing, 2);

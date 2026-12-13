@@ -12,7 +12,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Fixed missed automatic redemptions when two usage refreshes overlap.
 - Preserved auto-redemption skip periods when the number of usage windows with the same duration changes.
+- Fixed arrow key navigation in the activity grid.
+- Prevented redemption requests for resets that expire or become unavailable during confirmation.
 - Corrected the reset countdown when reopening the menu between usage refreshes.
 - Fixed missing activity when the reported reset time changes by one second.
 

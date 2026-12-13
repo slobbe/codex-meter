@@ -469,20 +469,8 @@ export class CodexMonitor {
                 );
                 return null;
             }
-            const credit = response.credits.find((credit) => credit.id === creditId);
-            const expiresAt = Date.parse(credit?.expires_at ?? "");
-            if (
-                !credit ||
-                credit.status !== "available" ||
-                (Number.isFinite(expiresAt) && expiresAt <= Date.now())
-            ) {
-                this._notify(
-                    _(
-                        "The selected banked Codex reset is no longer available. Choose another reset.",
-                    ),
-                );
-                return null;
-            }
+            const credit = this._validateManualBankedReset(creditId);
+            if (!credit) return null;
             preparation.credentials = credentials;
             prepared = true;
             return credit;
@@ -495,6 +483,24 @@ export class CodexMonitor {
             this._preparingBankedReset = false;
             if (!this._lifecycleCancellable.is_cancelled()) this._emitChange();
         }
+    }
+
+    _validateManualBankedReset(creditId) {
+        if (this._bankedResetPreparation?.accountChanged) {
+            this._notify(_("The Codex account changed. Choose a reset from the current account."));
+            return null;
+        }
+        const credit = this._bankedResetSnapshot?.credits.find((credit) => credit.id === creditId);
+        const expiresAt = Date.parse(credit?.expires_at ?? "");
+        if (
+            credit?.status === "available" &&
+            (!Number.isFinite(expiresAt) || expiresAt > Date.now())
+        )
+            return credit;
+        this._notify(
+            _("The selected banked Codex reset is no longer available. Choose another reset."),
+        );
+        return null;
     }
 
     cancelBankedResetPreparation() {
@@ -528,7 +534,9 @@ export class CodexMonitor {
             try {
                 await redeemCodexBankedReset(creditId, {
                     cancellable: automatic?.cancellable ?? consumeCancellable,
-                    isEligible: automatic?.isEligible,
+                    isEligible:
+                        automatic?.isEligible ??
+                        (() => Boolean(this._validateManualBankedReset(creditId))),
                     consumeCancellable,
                     credentials,
                     credentialsPath: this._credentialsPath,
@@ -1196,11 +1204,13 @@ export class CodexMonitor {
         usageSnapshot = null,
         { usageRefresh = null, checkExpiry = true } = {},
     ) {
-        if (this._lifecycleCancellable.is_cancelled() || this._redeemingBankedReset) return;
+        if (this._lifecycleCancellable.is_cancelled()) return;
+        if (this._redeemingBankedReset && !(usageSnapshot && this._autoApplyBankedResetCancellable))
+            return;
         const usageCredentials = usageSnapshot ? this._accountCredentials : null;
         if (usageSnapshot) {
             if (!usageCredentials || !this._usageNeedsBankedReset(usageSnapshot)) return;
-            // A quota refresh can finish while an expiry check is fetching the same inventory.
+            // An active check can use a newer observation up to dispatch, never retry after it.
             this._pendingUsageReset = { snapshot: usageSnapshot, credentials: usageCredentials };
         } else if (checkExpiry) {
             this._pendingExpiryCheck = true;
@@ -1282,17 +1292,20 @@ export class CodexMonitor {
             (usageCredentials && !hasSameCodexAccount(usageCredentials, credentials))
         )
             return;
-        const pendingUsage = this._pendingUsageReset;
-        const forUsage =
-            hasSameCodexAccount(pendingUsage?.credentials, credentials) &&
-            this._usageNeedsBankedReset(pendingUsage.snapshot);
+        const usageEligible = () => {
+            const pending = this._pendingUsageReset;
+            return (
+                hasSameCodexAccount(pending?.credentials, credentials) &&
+                this._usageNeedsBankedReset(pending.snapshot)
+            );
+        };
         const now = Date.now();
         const expiring = this._autoApplyBankedReset
             ? selectCreditExpiringWithin(credits, now, AUTO_APPLY_BANKED_RESET_WINDOW_MS)
             : null;
         const credit =
             expiring ??
-            (forUsage
+            (usageEligible()
                 ? selectCreditToRedeem(
                       credits.filter((candidate) => {
                           const expiresAt = Date.parse(candidate.expires_at ?? "");
@@ -1325,10 +1338,7 @@ export class CodexMonitor {
                     );
                 }
                 const expiresAt = Date.parse(currentCredit.expires_at ?? "");
-                return (
-                    this._usageNeedsBankedReset(pendingUsage.snapshot) &&
-                    (!Number.isFinite(expiresAt) || expiresAt > now)
-                );
+                return usageEligible() && (!Number.isFinite(expiresAt) || expiresAt > now);
             },
         });
     }

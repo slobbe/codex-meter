@@ -447,11 +447,12 @@ for (const change of [
     "skip period",
     "imminent reset",
     "new snapshot",
+    "eligible refresh",
     "usage credit expired",
     "expiry credit expired",
     "expiry opt-out",
 ]) {
-    test(`automatic consume silently rechecks ${change} after reading credentials`, async (t) => {
+    test(`automatic consume rechecks ${change} after reading credentials`, async (t) => {
         useAccount("account-a");
         let now = 1_800_000_000_000;
         t.mock.method(Date, "now", () => now);
@@ -480,17 +481,19 @@ for (const change of [
         if (change === "skip period") monitor._bankedResetSkipMinutes = { "window-3600": 60 };
         if (change === "imminent reset") now += 3500_000;
         if (change === "new snapshot") monitor._snapshot = { ...monitor.state.snapshot };
+        if (change === "eligible refresh") await monitor.refreshUsage();
         if (change.endsWith("expired")) now = expiresAt;
         if (change === "expiry opt-out") monitor._autoApplyBankedReset = false;
         release.resolve();
         await refresh;
 
+        const expected = change === "eligible refresh" ? 1 : 0;
         assert.equal(
-            io.requests.some(({ options }) => options.method === "POST"),
-            false,
+            io.requests.filter(({ options }) => options.method === "POST").length,
+            expected,
         );
         assert.equal(console.warn.mock.callCount(), 0, "ineligibility is not an account error");
-        assert.deepEqual(messages, []);
+        assert.equal(messages.length, expected);
         assert.equal(monitor.state.redeemingBankedReset, false);
     });
 }
@@ -748,6 +751,32 @@ test("manual validation does not confirm an identically named credit from a repl
         false,
     );
 });
+
+for (const change of ["expired", "removed"]) {
+    test(`manual confirmation rejects a credit that was ${change} before dispatch`, async (t) => {
+        let now = Date.now();
+        t.mock.method(Date, "now", () => now);
+        const messages = [];
+        const monitor = usageMonitor(t, (message) => messages.push(message));
+        const credit = expiringCredit();
+        io.response = { available_count: 1, credits: [credit] };
+        assert.equal(await monitor.prepareBankedReset(credit.id), credit);
+        if (change === "expired") {
+            io.afterAuth = () => {
+                now = Date.parse(credit.expires_at);
+            };
+        } else {
+            io.response = { available_count: 0, credits: [] };
+            await monitor.refreshBankedResets();
+        }
+        await monitor.redeemBankedReset(credit.id);
+        assert.equal(
+            io.requests.some(({ options }) => options.method === "POST"),
+            false,
+        );
+        assert.match(messages.at(-1), /no longer available/);
+    });
+}
 
 for (const replacement of ["account", "user", "opaque token"]) {
     test(`manual confirmation cannot redeem after a change of ${replacement}`, async () => {
