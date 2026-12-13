@@ -1,43 +1,42 @@
-# Agent Instructions
+# Codex Meter
 
-## Project
+GNOME Shell extension written in JavaScript ES modules for GJS.
+Runtime code lives in `src/`, tests in `test/`, and translations in `po/`.
 
-Codex Meter is a GNOME Shell extension written in JavaScript ES modules for GJS, supporting GNOME Shell 45–51. Runtime code lives in `src/`; tests live in `test/`.
+## Development
 
-## GJS Best Practices
-
-- Follow [GJS best practices](https://gjs.guide/guides/gjs/) and the [GNOME Shell extension guidelines](https://gjs.guide/extensions/).
-- Follow the [GNOME Shell extension review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html).
-- Follow the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/) when designing or changing UI, including preferences.
-- Use modern ES modules and `gi://` imports for GNOME libraries. Do not use Node.js or browser-only APIs in extension runtime code.
-- Keep Shell code and preferences code separate: Shell uses St/Clutter, while preferences use GTK/Adwaita. Do not import GTK into the Shell process or Shell-only modules into preferences.
-- Keep the Shell main loop responsive. Prefer asynchronous Gio APIs and cancellable operations over blocking I/O or synchronous subprocess calls.
-- Respect the extension lifecycle: acquire runtime resources in `enable()` and release them in `disable()`. Disconnect signals, remove GLib sources, cancel pending operations, destroy UI actors, and prevent late async callbacks from touching disabled state.
-- Use GObject registration and properties/signals where required by the GNOME APIs; follow existing project patterns.
-- Keep API usage compatible with the supported GNOME Shell versions. Do not assume APIs from newer releases are available.
+- Keep changes focused. Avoid unrelated refactors and unnecessary dependencies.
+- Follow existing code conventions and maintain JSDoc types.
+- Add or update tests when behavior changes.
 - Never log credentials, tokens, or authentication file contents.
 
-## Changes and Validation
+## GNOME Shell
 
-- Make focused changes and preserve existing structure and conventions. Avoid unrelated refactors or new dependencies.
-- Maintain JSDoc types and the existing formatting style.
-- Add or update relevant tests when behavior changes. Node tests cannot validate all GJS or Shell behavior.
-- Run relevant checks before finishing:
-    - `make check-js`: formatting, type checks, and Node tests.
-    - `make check-gjs`: GJS module, storage, and lifecycle-related tests; requires GJS.
-    - `make check-schemas`: validate GSettings schemas.
-    - `make check`: run all of the above.
-- Report what was verified and any checks that could not run. For Shell UI or lifecycle changes, note any manual GNOME Shell testing still needed.
+- Follow the [GJS guidelines](https://gjs.guide/guides/gjs/), [extension review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html), and [GNOME HIG](https://developer.gnome.org/hig/).
+- Use the [GNOME extension review skill](.agents/skills/gnome-extension-review/SKILL.md) when reviewing the extension or preparing it for publication.
+- Support all GNOME Shell versions listed in `src/metadata.json`.
+- Use GJS APIs and `gi://` imports. Do not use Node.js or browser APIs in runtime code.
+- Keep Shell (St/Clutter) and preferences (GTK/Adwaita) separate.
+- Never block the Shell main loop. Use asynchronous, cancellable I/O.
+- Acquire resources in `enable()` and release them in `disable()`. Prevent late callbacks from accessing disabled state.
+
+## Localization
+
+- Use gettext for user-facing strings.
+- When strings change, run `make update-pot` and update all translation catalogs in `po/`.
+- Follow the terminology, tone, and style of each existing translation. Use consistent terms for the same concepts.
+- Preserve placeholders and formatting. Avoid unrelated translation changes.
+
+## Validation
+
+- Run `make check` after code changes.
+- Run `make check-preferences` for preferences changes.
+- Report verification results, skipped checks, and any manual GNOME Shell testing still needed.
 
 ## Changelog
 
-- Keep versions newest first, with pending changes under the latest `## [Unreleased] vX.Y.Z` heading.
-- Released version use the heading format `## vX.Y.Z (YYYY-MM-DD)`.
-- Use conventional release-note wording: Use `Added` for new features, `Changed` for changes to existing functionality, `Removed` for removed functionality, `Fixed` for bug fixes.
-- Follow the group order: `Added`, `Changed`, `Removed`, `Fixed`; omit empty groups.
-- Phrase entries around the user-visible problem resolved, not the implementation used to fix it.
-- Compare the current behavior with the latest release tag. Document only changes that users will see when they upgrade from that release.
-- Do not list fixes for issues introduced and resolved during development of the unreleased version. Describe the final behavior as part of the related feature or change.
-- Keep entries concise and short, with one bullet per feature, fix, or change.
-- Don't explain a feature or fix in detail; just describe what was done.
-- Keep wording consistent with existing release notes.
+- Compare current behavior with the latest release tag. Document only user-visible changes. Omit intermediate development fixes.
+- Keep entries concise, with one bullet per change. Describe what changed, not how it was implemented.
+- Use conventional release-note wording consistent with existing entries.
+- Use `## [Unreleased] vX.Y.Z` for pending changes and `## vX.Y.Z (YYYY-MM-DD)` for releases.
+- Order groups as `Added`, `Changed`, `Removed`, `Fixed`. Omit empty groups.
