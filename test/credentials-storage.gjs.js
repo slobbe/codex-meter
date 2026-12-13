@@ -17,6 +17,26 @@ function assertEqual(actual, expected, message) {
     }
 }
 
+// GLib permits only one log writer registration per process.
+let expectedFailure = null;
+GLib.log_set_writer_func((_level, fields) => {
+    if (!expectedFailure) return GLib.LogWriterOutput.UNHANDLED;
+    const message = new TextDecoder().decode(fields.MESSAGE);
+    if (message.includes(expectedFailure.path) && message.includes(expectedFailure.reason)) {
+        return GLib.LogWriterOutput.HANDLED;
+    }
+    return GLib.LogWriterOutput.UNHANDLED;
+});
+
+async function refreshWithStorageFailure(service, path, reason) {
+    expectedFailure = { path, reason };
+    try {
+        return await service.refresh();
+    } finally {
+        expectedFailure = null;
+    }
+}
+
 async function collectHistory(service) {
     return [...(await service.readHistory())];
 }
@@ -629,7 +649,8 @@ try {
         }
         Gio.File.prototype.read_async = denyAliasRead;
         try {
-            assertEqual((await alias.refresh()).planType, planType, "live usage still refreshes");
+            const live = await refreshWithStorageFailure(alias, oldSpellingHistory, "Denied");
+            assertEqual(live.planType, planType, "live usage still refreshes");
             assertEqual(canonicalFile.query_exists(null), false, "failed recovery does not append");
         } finally {
             Gio.File.prototype.read_async = open;
@@ -879,7 +900,11 @@ try {
         };
 
         try {
-            const live = await migrationFailureService.refresh();
+            const live = await refreshWithStorageFailure(
+                migrationFailureService,
+                receipt.get_path(),
+                "Disk is full",
+            );
             assertEqual(live.planType, planType, "migration storage failure permits live usage");
 
             assertEqual(receipt.query_exists(null), false, "failed import remains retryable");
