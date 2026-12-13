@@ -10,6 +10,7 @@ import {
     formatReset,
     formatLimitPrediction,
     formatTimestamp,
+    formatUnixTimestamp,
 } from "../src/panel/view-model.js";
 
 const sessionQuota = {
@@ -460,6 +461,16 @@ test("keeps predictions keyed by quota id across reordered collections without m
     }
 });
 
+test("rounds percentage labels without rounding bar values", () => {
+    const panel = createPanelBarViewModel(
+        { percentDisplayMode: "left", topPanelDisplayMode: "percentages" },
+        { quotas: [{ ...sessionQuota, usedPercent: 98.1 }] },
+        null,
+    );
+    assert.equal(panel.label, "1.9%");
+    assert.equal(panel.bars[0].displayPercentValue, 100 - 98.1);
+});
+
 test("normalizes every panel bar while preserving unknown percentage labels", () => {
     const quotas = [
         { id: "negative", usedPercent: -10 },
@@ -499,6 +510,12 @@ test("normalizes every panel bar while preserving unknown percentage labels", ()
                 topPanelDisplayMode === "bars" ? "" : left ? "100%/0%/--" : "0%/100%/--",
             );
         }
+    }
+});
+
+test("returns -- for Unix timestamps outside the Date range", () => {
+    for (const seconds of [-8_640_000_000_001, 8_640_000_000_001]) {
+        assert.equal(formatUnixTimestamp(seconds), "--");
     }
 });
 

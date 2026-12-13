@@ -198,7 +198,7 @@ function getPaceColorStyleClass(prediction) {
 }
 
 export function formatPercent(value) {
-    return Number.isFinite(value) ? `${value}%` : "--";
+    return Number.isFinite(value) ? `${Math.round(value * 10) / 10}%` : "--";
 }
 
 export function formatPercentForDisplay(value, displayMode) {
@@ -246,7 +246,9 @@ export function formatDuration(totalSeconds) {
  */
 export function formatUnixTimestamp(value, date = true) {
     if (!Number.isFinite(value)) return "--";
-    return formatTimestamp(new Date(value * 1000).toISOString(), date);
+    const timestamp = new Date(value * 1000);
+    if (Number.isNaN(timestamp.getTime())) return "--";
+    return formatTimestamp(timestamp.toISOString(), date);
 }
 
 /**
