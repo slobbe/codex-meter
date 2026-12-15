@@ -123,14 +123,16 @@ export class CodexMeterPopupMenu {
 
     setBankedResets({ count, snapshot, loading, error, preparing, preparingId, redeeming }) {
         const busy = preparing || redeeming;
-        this.bankedResetsItem.label.text =
-            count === null || count === undefined
-                ? _("Banked Resets")
-                : format(_("Banked Resets (%d)"), count);
+
         const now = Date.now();
         const credits = (snapshot?.credits ?? [])
             .filter((credit) => credit.status === "available" && resetExpiryTime(credit) > now)
             .toSorted((left, right) => resetExpiryTime(left) - resetExpiryTime(right));
+        const availableCount = snapshot ? credits.length : count;
+        this.bankedResetsItem.label.text =
+            availableCount == null
+                ? _("Banked Resets")
+                : format(_("Banked Resets (%d)"), availableCount);
         const rows = new Map();
         if (!preparing) {
             if (loading) rows.set("status", { text: _("Loading banked resets…") });

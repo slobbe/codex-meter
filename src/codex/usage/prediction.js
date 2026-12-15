@@ -41,7 +41,6 @@ function predictQuota(history, snapshot, quota, first) {
     let oldestUsed = 0;
     let latestAt = -Infinity;
     let latestUsed = 0;
-    let count = 0;
 
     /** @param {number} timestamp @param {number | undefined} usedPercent */
     function addSample(timestamp, usedPercent) {
@@ -59,7 +58,6 @@ function predictQuota(history, snapshot, quota, first) {
             latestAt = timestamp;
             latestUsed = Number(usedPercent);
         }
-        count++;
     }
 
     const snapshotAt = new Date(snapshot.fetchedAt * 1000).getTime() / 1000;
@@ -74,21 +72,18 @@ function predictQuota(history, snapshot, quota, first) {
         if (first !== undefined && timestamp > snapshot.fetchedAt) break;
         addSample(timestamp, entry.quotas.find((item) => item.id === quota.id)?.usedPercent);
         // With a valid current sample, only the first matching historical sample matters.
-        if (first !== undefined && snapshotIsLatest && count > 0) break;
+        if (first !== undefined && snapshotIsLatest && oldestAt !== Infinity) break;
     }
     addSample(snapshotAt, quota.usedPercent);
-
-    if (count === 0) return unknownPrediction();
-    if (oldestUsed > 0 && oldestAt > startedAt) {
-        oldestAt = startedAt;
-        oldestUsed = 0;
-        count++;
-    }
-    if (count < 2) return unknownPrediction();
 
     if (latestUsed >= 100) {
         return { estimatedLimitAt: null, trend: "limit reached" };
     }
+    if (oldestUsed > 0 && oldestAt > startedAt) {
+        oldestAt = startedAt;
+        oldestUsed = 0;
+    }
+    if (latestAt <= oldestAt) return unknownPrediction();
     if (latestUsed <= oldestUsed) {
         return { estimatedLimitAt: null, trend: "safe" };
     }

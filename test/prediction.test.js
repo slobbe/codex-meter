@@ -106,6 +106,17 @@ test("predicts from the current snapshot when history is empty", () => {
     assert.equal(prediction.quotas.weekly.trend, "unsafe");
 });
 
+test("a repeated snapshot cannot establish pace but can show exhaustion", () => {
+    const snapshot = createSnapshot({
+        session: { usedPercent: 0 },
+        weekly: { usedPercent: 100, resetAfterSeconds: 604_800, resetAt: fetchedAt + 604_800 },
+    });
+    const prediction = predict([toHistoryEntry(snapshot)], snapshot, 0);
+
+    assert.deepEqual(prediction.quotas.session, { estimatedLimitAt: null, trend: "unknown" });
+    assert.equal(prediction.quotas.weekly.trend, "limit reached");
+});
+
 test("anchors nonzero in-window history to the window start", () => {
     const snapshot = createSnapshot({
         session: {

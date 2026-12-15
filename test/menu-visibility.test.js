@@ -1076,6 +1076,10 @@ test("cached reset rows update countdowns in place and remove expired entries", 
     selected.length = 0;
     for (const row of submenu.children) row.signals.activate();
     assert.deepEqual(selected, ["missing", "invalid"]);
-    menu.setBankedResets({ snapshot: { credits: [state.snapshot.credits[0]] } });
+    assert.equal(menu.bankedResetsItem.label.text, "Banked Resets (2)");
+    menu.setBankedResets({ count: 1, snapshot: null });
+    assert.equal(menu.bankedResetsItem.label.text, "Banked Resets (1)");
+    menu.setBankedResets({ count: 1, snapshot: { credits: [state.snapshot.credits[0]] } });
+    assert.equal(menu.bankedResetsItem.label.text, "Banked Resets (0)");
     assert.equal(menu.bankedResetsItem.menu.children[0].label.text, "No banked resets available");
 });

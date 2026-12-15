@@ -15,6 +15,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Fixed missed automatic redemptions when two usage refreshes overlap.
 - Preserved auto-redemption skip periods when the number of usage windows with the same duration changes.
+- Fixed an incorrect “Pace: safe” estimate after a single usage reading.
+- Excluded expired banked resets from the menu count.
 - Fixed incorrect activity in idle periods after usage increased.
 - Fixed arrow key navigation in the activity grid.
 - Prevented redemption requests for resets that expire or become unavailable during confirmation.
