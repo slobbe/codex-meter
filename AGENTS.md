@@ -1,42 +1,21 @@
 # Codex Meter
 
-GNOME Shell extension written in JavaScript ES modules for GJS.
-Runtime code lives in `src/`, tests in `test/`, and translations in `po/`.
+Codex Meter is a GNOME Shell extension written in JavaScript ES modules for GJS.
 
-## Development
+## Project constraints
 
-- Keep changes focused. Avoid unrelated refactors and unnecessary dependencies.
-- Follow existing code conventions and maintain JSDoc types.
-- Add or update tests when behavior changes.
 - Never log credentials, tokens, or authentication file contents.
+- Runtime code in `src/` must support every Shell version in `src/metadata.json`. Use GJS and `gi://` imports, not Node.js or browser APIs. Keep Shell (St/Clutter) separate from preferences (GTK/Adwaita).
+- Keep the Shell main loop responsive with asynchronous, cancellable I/O. Acquire extension resources in `enable()` and release them in `disable()`. Late callbacks must not access disabled state.
+- Follow the [GNOME and GJS guidelines](CONTRIBUTING.md#code-guidelines). Use the [GNOME extension review skill](.agents/skills/gnome-extension-review/SKILL.md) for extension reviews and publication checks.
 
-## GNOME Shell
+## Deliverables and acceptance criteria
 
-- Follow the [GJS guidelines](https://gjs.guide/guides/gjs/), [extension review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html), and [GNOME HIG](https://developer.gnome.org/hig/).
-- Use the [GNOME extension review skill](.agents/skills/gnome-extension-review/SKILL.md) when reviewing the extension or preparing it for publication.
-- Support all GNOME Shell versions listed in `src/metadata.json`.
-- Use GJS APIs and `gi://` imports. Do not use Node.js or browser APIs in runtime code.
-- Keep Shell (St/Clutter) and preferences (GTK/Adwaita) separate.
-- Never block the Shell main loop. Use asynchronous, cancellable I/O.
-- Acquire resources in `enable()` and release them in `disable()`. Prevent late callbacks from accessing disabled state.
+Apply only the criteria relevant to the task. Report check results and any manual testing still needed.
 
-## Localization
-
-- Use gettext for user-facing strings.
-- When strings change, run `make update-pot` and update all translation catalogs in `po/`.
-- Follow the terminology, tone, and style of each existing translation. Use consistent terms for the same concepts.
-- Preserve placeholders and formatting. Avoid unrelated translation changes.
-
-## Validation
-
-- Run `make check` after code changes.
-- Run `make check-preferences` for preferences changes.
-- Report verification results, skipped checks, and any manual GNOME Shell testing still needed.
-
-## Changelog
-
-- Compare current behavior with the latest release tag. Document only user-visible changes. Omit intermediate development fixes.
-- Keep entries concise, with one bullet per change. Describe what changed, not how it was implemented.
-- Use conventional release-note wording consistent with existing entries.
-- Use `## [Unreleased] vX.Y.Z` for pending changes and `## vX.Y.Z (YYYY-MM-DD)` for releases.
-- Order groups as `Added`, `Changed`, `Removed`, `Fixed`. Omit empty groups.
+- **Code:** Keep JSDoc types accurate. Cover changed behavior with tests in `test/`. Run `make check`.
+- **Preferences:** Also run `make check-preferences`.
+- **Shell UI:** Verify the changed interaction and appearance in GNOME Shell. Automated checks alone do not verify the UI.
+- **User-facing strings:** Use gettext. Run `make update-pot` and update all catalogs in `po/`. Preserve each language’s terminology, tone, formatting, and placeholders. Verify with `make check-translations` (included in `make check`).
+- **Documentation:** Check claims, paths, and commands against the repository.
+- **Changelog:** Include only user-visible differences from the latest release tag, one per bullet. Use `## [Unreleased] vX.Y.Z` or `## vX.Y.Z (YYYY-MM-DD)`. Include nonempty groups in this order: `Added`, `Changed`, `Removed`, `Fixed`.
