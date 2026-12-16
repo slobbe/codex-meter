@@ -1,10 +1,12 @@
 <div align="center">
   <h1>Codex Meter</h1>
-  <p>Codex usage limits and resets from your GNOME panel.</p>
+  <p>Track your Codex usage, remaining quota, and reset times from the GNOME panel.</p>
   <p>
     <a href="https://extensions.gnome.org/extension/9993/codex-meter/"><img src="https://img.shields.io/gnome-extensions/v/codex-meter%40slobbe.github.io?label=GNOME%20Extensions&logo=gnome&color=blue" alt="GNOME Extensions version"></a>
     <a href="https://extensions.gnome.org/extension/9993/codex-meter/"><img src="https://img.shields.io/gnome-extensions/dt/codex-meter%40slobbe.github.io?logo=gnome&color=blue&label=Downloads" alt="GNOME Extensions downloads"></a>
     <a href="#requirements"><img src="https://img.shields.io/badge/Shell_versions-45--51-blue?logo=gnome" alt="GNOME Shell 45-51"></a>
+  </p>
+  <p>
     <a href="https://github.com/slobbe/codex-meter/blob/main/LICENSE"><img alt="GitHub License" src="https://img.shields.io/github/license/slobbe/codex-meter"></a>
     <a href="https://github.com/slobbe/codex-meter/actions/workflows/ci.yml"><img src="https://github.com/slobbe/codex-meter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   </p>
@@ -13,79 +15,113 @@
   <img src="docs/assets/preview.png" width="512" alt="Codex Meter preview">
 </p>
 
-A GNOME Shell extension that shows your Codex usage limits, resets, and usage trends from the panel.
-
 ## Features
 
-- **Usage limits**: Track remaining or used quota for your Codex usage windows.
-- **Usage pace**: See usage trends and estimates of whether your quota will last until it resets.
-- **Banked resets**: Redeem individual resets or enable automatic redemption before expiry or when quota runs low.
-- **Display options**: Choose between percentages, bars or circular progress indicators.
-- **Notifications**: Get alerts when a usage window runs low, is exhausted, or resets after exhaustion.
+- **Usage limits:** See how much quota you have used or how much remains.
+- **Reset times:** See when each usage limit resets.
+- **Usage pace:** See usage trends. Check whether your quota is likely to last until the next reset.
+- **Banked resets:** Redeem saved resets manually. Or set them to redeem automatically before they expire or when quota runs low.
+- **Display options:** Choose percentages, bars, or circular progress indicators.
+- **Notifications:** Get alerts when your quota runs low or runs out. Get another alert when it becomes available again.
 
 ## Requirements
 
 - GNOME Shell 45–51.
-- [Codex CLI](https://developers.openai.com/codex/cli) or the [ChatGPT desktop app](https://chatgpt.com/download/), signed in with your ChatGPT account on the same machine.
+- [Codex CLI](https://developers.openai.com/codex/cli) or the [ChatGPT desktop app](https://chatgpt.com/download/) on the same computer.
 
-## Install
+Sign in with your ChatGPT account. API keys are not supported.
 
-### GNOME Extensions
+The default credentials file is `~/.codex/auth.json`. You can select a different file in Preferences.
 
-Codex Meter is available from [GNOME Extensions](https://extensions.gnome.org/extension/9993/codex-meter/).
+## Installation
+
+### GNOME Extensions (recommended)
+
+[Install Codex Meter from GNOME Extensions](https://extensions.gnome.org/extension/9993/codex-meter/).
 
 ### Manual installation
 
-Alternatively, install from a GitHub release:
-
-1. Download the zip from the [latest release](https://github.com/slobbe/codex-meter/releases/latest).
-2. Install and enable the extension with:
+Download the extension ZIP from the [latest release](https://github.com/slobbe/codex-meter/releases/latest). Open a terminal in the download folder and run:
 
 ```sh
-gnome-extensions install --force codex-meter@slobbe.github.io-<version>.zip
+gnome-extensions install --force codex-meter@slobbe.github.io-v*.zip
+```
+
+Log out and back in so GNOME Shell can detect the extension. Then enable it:
+
+```sh
 gnome-extensions enable codex-meter@slobbe.github.io
 ```
 
-If GNOME does not pick it up immediately, log out and back in.
-
-## Uninstall
-
-To uninstall:
+## Uninstallation
 
 ```sh
 gnome-extensions uninstall codex-meter@slobbe.github.io
 ```
 
-## Troubleshooting
+### Remove local data (optional)
 
-- **Extension not showing:** check that it is enabled, then log out and back in.
-- **Usage not loading or authentication expired:** sign back in through the ChatGPT desktop app or Codex CLI, and check your internet connection.
-- **Still stuck:** [open an issue](https://github.com/slobbe/codex-meter/issues) with your GNOME Shell version and the error message. Never share your auth file or tokens.
+To permanently delete usage history, cached data, and preferences from the default locations, run:
 
-## Limitations
+```sh
+# Delete cached usage data.
+rm -rf ~/.cache/codex-meter
 
-Codex Meter relies on ChatGPT backend endpoints, so upstream changes may affect functionality.
+# Delete usage history.
+rm -rf ~/.local/state/codex-meter
+
+# Reset extension preferences to their defaults.
+dconf reset -f /org/gnome/shell/extensions/codex-meter/
+```
+
+These commands do not remove your default Codex credentials file (`~/.codex/auth.json`).
 
 ## Privacy
 
-Codex Meter reads authentication credentials from the file selected in Preferences (default `~/.codex/auth.json`) to request usage and banked reset data from ChatGPT. It does not store or modify the credentials or send them anywhere else.
+The extension uses your credentials to request usage limits and banked resets directly from ChatGPT. It does not store or change your credentials. It does not send them to third parties.
 
-Codex Meter caches usage data in `~/.cache/codex-meter` and `~/.local/state/codex-meter`. It uses up to 30 days of usage history, with a limit of 25,000 entries. It removes older entries from disk in batches.
+The extension can redeem resets on your behalf. Automatic redemption is off by default.
+
+### Local data
+
+Usage data is stored in these folders:
+
+- `~/.cache/codex-meter`
+- `~/.local/state/codex-meter`
+
+The extension uses up to 30 days of usage history, with a maximum of 25,000 entries. It removes older entries from disk in batches.
+
+## Limitations
+
+The extension relies on ChatGPT backend endpoints. Changes to these endpoints can interrupt service.
+
+## Troubleshooting
+
+| Problem                                     | Solution                                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The extension does not appear in the panel. | Make sure the extension is enabled. Log out and back in.                           |
+| Usage data does not load.                   | Check your internet connection. Check the credentials file path in Preferences.    |
+| Authentication has expired.                 | Sign in again through Codex CLI or the ChatGPT desktop app.                        |
+| The credentials file is missing.            | Check that your app stores credentials in a file. Select that file in Preferences. |
+
+If the problem persists, [open an issue](https://github.com/slobbe/codex-meter/issues). Include your GNOME Shell version, Codex Meter version, and the error message.
+
+> [!WARNING]
+> Never share your authentication file or access tokens.
 
 ## Translations
 
-Available languages:
-
-- English (default)
-- German
-- Russian
-- Spanish
+Supported languages: English (default), German, Russian, and Spanish.
 
 Want to add or improve a translation? [Open an issue](https://github.com/slobbe/codex-meter/issues) or submit a pull request with changes to the files in [`po/`](po/).
 
 ## Contributing
 
 See the [contributing guide](CONTRIBUTING.md) to report bugs, suggest changes, or submit a pull request.
+
+## Changelog
+
+See the [changelog](CHANGELOG.md) for changes in each release.
 
 ## License
 
