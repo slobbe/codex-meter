@@ -1,5 +1,5 @@
 {
-    "name": "Codex Meter – Usage Monitor",
+    "name": "Codex Meter",
     "description": "Monitor your OpenAI Codex usage limits from the GNOME top bar. See your remaining 5-hour and weekly quota, reset times, and usage trends.\n\nSee whether your quota is likely to last until the next reset. Get notified when it runs low or becomes available again.\n\nRedeem banked resets manually or automatically before they expire or when your quota runs low.\n\nChoose between percentages, progress bars, and circular indicators.\n\nWorks with your existing Codex CLI or ChatGPT desktop sign-in. API keys are not supported.\n\n*Not affiliated with or endorsed by OpenAI.*",
     "uuid": "codex-meter@slobbe.github.io",
     "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
