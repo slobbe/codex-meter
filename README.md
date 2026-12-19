@@ -1,6 +1,6 @@
 <div align="center">
   <h1>Codex Meter</h1>
-  <p>Track your Codex usage, remaining quota, and reset times from the GNOME panel.</p>
+  <p>Know how much Codex you have left and whether it will last</p>
   <p>
     <a href="https://extensions.gnome.org/extension/9993/codex-meter/"><img src="https://img.shields.io/gnome-extensions/v/codex-meter%40slobbe.github.io?label=GNOME%20Extensions&logo=gnome&color=blue" alt="GNOME Extensions version"></a>
     <a href="https://extensions.gnome.org/extension/9993/codex-meter/"><img src="https://img.shields.io/gnome-extensions/dt/codex-meter%40slobbe.github.io?logo=gnome&color=blue&label=Downloads" alt="GNOME Extensions downloads"></a>
@@ -12,17 +12,19 @@
   </p>
 </div>
 <p align="center">
-  <img src="docs/assets/preview.png" width="512" alt="Codex Meter preview">
+  <img src="docs/assets/preview.png" width="512" alt="Codex Meter showing OpenAI Codex usage limits and reset times in the GNOME top bar">
 </p>
+
+Codex Meter is a GNOME Shell extension for Linux that tracks your OpenAI Codex usage, remaining quota, and reset times. Monitor your 5-hour and weekly limits, get low-quota notifications, and see whether your quota is likely to last until the next reset.
 
 ## Features
 
-- **Usage limits:** See how much quota you have used or how much remains.
+- **5-hour and weekly usage limits:** See how much quota you have used or how much remains.
 - **Reset times:** See when each usage limit resets.
-- **Usage pace:** See usage trends. Check whether your quota is likely to last until the next reset.
-- **Banked resets:** Redeem saved resets manually. Or set them to redeem automatically before they expire or when quota runs low.
-- **Display options:** Choose percentages, bars, or circular progress indicators.
-- **Notifications:** Get alerts when your quota runs low or runs out. Get another alert when it becomes available again.
+- **Usage trends and forecasts:** Check whether your quota is likely to last until the next reset.
+- **Low-quota alerts:** Get notified when your quota runs low, runs out, or becomes available again.
+- **Banked resets:** Redeem resets manually or automatically before they expire or when quota runs low.
+- **Customizable panel indicators:** Choose percentages, progress bars, or circular indicators.
 
 ## Requirements
 
