@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Refreshed usage after a banked reset completed while switching credentials files for the same account.
 - Prevented delayed usage responses from triggering outdated quota alerts after a banked reset.
 - Hid stale forecasts after a reset, predicted exhaustion, or a long gap between readings.
 

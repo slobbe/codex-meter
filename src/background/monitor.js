@@ -710,19 +710,29 @@ export class CodexMonitor {
         void settled
             .then(async () => {
                 if (this._lifecycleCancellable.is_cancelled()) return;
-                // Let any request that started before settlement release the inventory slot.
-                await this._bankedResetRefresh?.promise;
+                // Neither pre-settlement request can supply the post-redemption state.
+                await Promise.all([this._refreshPromise, this._bankedResetRefresh?.promise]);
                 if (
                     this._lifecycleCancellable.is_cancelled() ||
                     this._bankedResetRecovery !== recovery ||
                     !hasSameCodexAccount(credentials, this._accountCredentials)
                 )
                     return;
-                if (this._isBankedResetInventoryStale() || !this._bankedResetSnapshot) {
-                    await this.refreshBankedResets({ expectedCredentials: credentials });
-                } else {
-                    this._emitChange();
-                }
+                const recheck = this._bankedResetRecheckFor(credentials);
+                const refreshInventory =
+                    this._isBankedResetInventoryStale() || !this._bankedResetSnapshot;
+                await Promise.all([
+                    refreshInventory &&
+                        this.refreshBankedResets({ expectedCredentials: credentials }),
+                    recheck && !recheck.usageFresh && this._refreshUsage(credentials),
+                ]);
+                if (
+                    this._lifecycleCancellable.is_cancelled() ||
+                    this._bankedResetRecovery !== recovery
+                )
+                    return;
+                this._clearBankedResetRecheck(credentials, recheck);
+                if (!refreshInventory) this._emitChange();
             })
             .catch((error) => {
                 if (!this._lifecycleCancellable.is_cancelled())

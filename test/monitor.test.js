@@ -1913,8 +1913,10 @@ for (const failRedemption of [false, true]) {
     });
 }
 
-for (const disableBeforeSettlement of [false, true]) {
-    test(`a credentials-path replacement publishes only post-redemption inventory (disabled: ${disableBeforeSettlement})`, async (t) => {
+for (const scenario of ["active", "usage pending", "disabled"]) {
+    test(`credentials-path replacement recovers usage and inventory after redemption: ${scenario}`, async (t) => {
+        const disableBeforeSettlement = scenario === "disabled";
+        const pendingUsage = scenario === "usage pending" ? deferred() : null;
         const account = { ...credentials, accountFingerprint: "verified-account" };
         watchCredentials(t, () => account);
         const bankedResetConsumes = new Map();
@@ -1933,7 +1935,12 @@ for (const disableBeforeSettlement of [false, true]) {
         const consumed = deferred();
         let settled = false;
         let postSettlementCalls = 0;
-        api.usage = () => ({ quotas: [], bankedResetCount: 2 });
+        const usageReads = [];
+        api.usage = () => {
+            usageReads.push(settled);
+            if (!settled && pendingUsage) return pendingUsage.promise;
+            return { quotas: [notificationQuota(settled ? 0 : 100)], bankedResetCount: 2 };
+        };
         api.list = ({ credentialsPath }) => {
             if (credentialsPath === "old" || !settled) return inventory;
             if (++postSettlementCalls === 1) throw new Error("Temporary inventory failure");
@@ -1947,10 +1954,8 @@ for (const disableBeforeSettlement of [false, true]) {
         next.start();
         await next.refreshOnMenuOpen();
         await flushRefreshes();
-        assert.ok(
-            changes.some(({ snapshot }) => snapshot),
-            "replacement publishes usage",
-        );
+        assert.deepEqual(usageReads, [false]);
+        if (!pendingUsage) assert.equal(next.state.snapshot.quotas[0].usedPercent, 100);
         assert.ok(
             changes.every(
                 (state) => state.bankedResetCount === null && state.bankedResetSnapshot === null,
@@ -1969,11 +1974,18 @@ for (const disableBeforeSettlement of [false, true]) {
         consumed.resolve();
         await redemption;
         await flushRefreshes();
+        if (pendingUsage) {
+            assert.deepEqual(usageReads, [false], "wait for pre-settlement usage to finish");
+            pendingUsage.resolve({ quotas: [notificationQuota(100)], bankedResetCount: 2 });
+            await flushRefreshes();
+        }
+        assert.deepEqual(usageReads, disableBeforeSettlement ? [false] : [false, true]);
         if (disableBeforeSettlement) {
             assert.equal(changes.length, changeCount);
             assert.equal(postSettlementCalls, 0);
             return;
         }
+        assert.equal(next.state.snapshot.quotas[0].usedPercent, 0);
         assert.equal(
             postSettlementCalls,
             1,
