@@ -538,20 +538,18 @@ try {
             "last flat sample precedes the increase",
         );
         const ewmaPrediction = (await idle.predict(increased)).quotas.weekly;
-        const rate = (1 - 2 ** (-20 / 15)) * (usedPercent / (20 * 60));
+        const rate = (1 - 2 ** (-20 / 504)) * (usedPercent / (20 * 60));
         assertEqual(ewmaPrediction.trend, "unsafe", "recent usage exhausts the weekly quota");
         assertEqual(
             ewmaPrediction.estimatedLimitAt,
             increased.fetchedAt + (100 - usedPercent) / rate,
             "measure from the last successful idle poll, not the failed request",
         );
-        // Coalescing left a 50-minute gap between minutes 40 and 90. Only the
-        // last 20 minutes can seed the rate after restart.
-        const restoredRate = usedPercent / (20 * 60);
+        // Coalescing an idle plateau leaves a 50-minute gap, well within the weekly limit.
         assertEqual(
             (await reopened.predict(null)).quotas.weekly.estimatedLimitAt,
-            increased.fetchedAt + (100 - usedPercent) / restoredRate,
-            "restart restores a forecast without bridging a gap in saved readings",
+            ewmaPrediction.estimatedLimitAt,
+            "restart preserves the weekly estimate across a 50-minute gap",
         );
         Date.now = () => start + 115 * 60_000;
         usedPercent = 15;
@@ -559,8 +557,8 @@ try {
         const continued = (await reopened.predict(live)).quotas.weekly;
         const fresh = new UsageService(authPath);
         const firstLive = await fresh.refresh();
-        const weight = 2 ** (-5 / 15);
-        const continuedRate = weight * restoredRate + (1 - weight) * (5 / 300);
+        const weight = 2 ** (-5 / 504);
+        const continuedRate = weight * rate + (1 - weight) * (5 / 300);
         assertEqual(
             continued.estimatedLimitAt,
             live.fetchedAt + (100 - usedPercent) / continuedRate,

@@ -8,13 +8,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- Quota forecasts now use an exponentially weighted moving average (EWMA) of recent consumption rates.
-- Forecasts require 10 minutes of readings per window, including saved readings.
+- Quota forecasts now use an exponentially weighted moving average (EWMA) that smooths short bursts more in longer windows.
+- Forecasts require 10 minutes of readings for the 5-hour window and 1 hour for the weekly window, including saved readings.
 - Labels show whether quota will last until reset at the current pace.
 
 ### Fixed
 
-- Hid stale forecasts after a reset, predicted exhaustion, or a gap of over 45 minutes.
+- Hid stale forecasts after a reset, predicted exhaustion, or a long gap between readings.
 
 ## v0.14.1 (2026-12-15)
 

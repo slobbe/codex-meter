@@ -186,21 +186,102 @@ test("excludes samples outside the current window even with a matching reset", (
     assert.deepEqual(predictor.update(current).quotas.session, unknown);
 });
 
-test("restores weekly history while a new session warms up independently", () => {
-    const predictor = new UsagePredictor();
-    const current = snapshot(900, 20, { resetAt: reset + 900 });
-    current.quotas.push({
-        ...current.quotas[0],
-        id: "weekly",
-        resetAt: reset,
-        limitWindowSeconds: 604800,
+const hour = 3600;
+const day = 24 * hour;
+
+function windowQuota(duration, seconds) {
+    return {
+        limitWindowSeconds: duration,
+        resetAt: start + duration,
+        resetAfterSeconds: duration - seconds,
+    };
+}
+
+for (const [duration, warmUp, halfLife, maxGap] of [
+    [hour, 600, 300, 2700],
+    [5 * hour, 600, 900, 2700],
+    [day, 2880, 4320, 12960],
+    [7 * day, hour, 30240, day],
+    [30 * day, hour, day, day],
+]) {
+    test(`scales warm-up, smoothing and gap limits for a ${duration / hour}-hour window`, () => {
+        const poll = observations();
+        const quota = (seconds) => windowQuota(duration, seconds);
+        poll(0, 50, quota(0));
+        assert.deepEqual(poll(warmUp - 1, 50, quota(warmUp - 1)), unknown);
+        assert.deepEqual(poll(warmUp, 50, quota(warmUp)), safe);
+
+        const active = observations();
+        active(0, 50, quota(0));
+        expectTime(active(warmUp, 75, quota(warmUp)), 2 * warmUp);
+        const later = warmUp + halfLife;
+        expectTime(active(later, 75, quota(later)), later + 2 * warmUp);
+
+        for (const gap of [maxGap, maxGap + 1]) {
+            const idle = observations();
+            idle(0, 0, quota(0));
+            assert.deepEqual(idle(gap, 0, quota(gap)), gap === maxGap ? safe : unknown);
+        }
     });
-    const saved = row(0, 10);
-    saved.quotas.push({ ...saved.quotas[0], id: "weekly" });
-    predictor.restore(current, [saved]);
+}
+
+function bothWindows(seconds, usedPercent) {
+    const reading = snapshot(seconds, usedPercent);
+    reading.quotas.push({ id: "weekly", usedPercent, ...windowQuota(7 * day, seconds) });
+    return reading;
+}
+
+test("a one-hour gap expires only the 5-hour forecast in the cache, live polling and replay", () => {
+    const predictor = new UsagePredictor();
+    const initial = bothWindows(0, 10);
+    const reading = bothWindows(hour, 10);
+    predictor.update(initial);
+    const result = predictor.update(reading);
+    assert.deepEqual(result.quotas, { session: unknown, weekly: safe });
+    const warmed = bothWindows(hour + 600, 10);
+    const forecast = predictor.update(warmed);
+    assert.deepEqual(forecast.quotas, { session: safe, weekly: safe });
+    assert.deepEqual(currentPrediction(warmed, forecast, warmed.fetchedAt + hour), {
+        quotas: { weekly: safe },
+    });
+    assert.equal(currentPrediction(warmed, forecast, warmed.fetchedAt + day + 1), null);
+
+    const restored = new UsagePredictor();
+    restored.restore(reading, [
+        { timestamp: new Date(start * 1000).toISOString(), quotas: initial.quotas },
+    ]);
+    assert.deepEqual(restored.update(reading), result);
+});
+
+test("a new session does not discard weekly history during replay", () => {
+    const predictor = new UsagePredictor();
+    const current = bothWindows(hour, 20);
+    current.quotas[0].resetAt += hour;
+    predictor.restore(
+        current,
+        [0, 1800].map((seconds) => ({
+            timestamp: new Date((start + seconds) * 1000).toISOString(),
+            quotas: bothWindows(seconds, 10 + seconds / 360).quotas,
+        })),
+    );
     const result = predictor.update(current);
     assert.deepEqual(result.quotas.session, unknown);
-    expectTime(result.quotas.weekly, 8100);
+    expectTime(result.quotas.weekly, 9 * hour);
+});
+
+test("weekly replay averages overnight consumption and starts over after more than a day", () => {
+    const reading = snapshot(13 * hour, 35, windowQuota(7 * day, 13 * hour));
+    const weeklyReset = start + 7 * day;
+    const predictor = new UsagePredictor();
+    predictor.restore(reading, [row(0, 10, weeklyReset), row(hour, 15, weeklyReset)]);
+    const weight = 2 ** (-12 / 8.4);
+    const rate = weight * (5 / hour) + (1 - weight) * (20 / (12 * hour));
+    expectTime(predictor.update(reading).quotas.session, 13 * hour + 65 / rate);
+    const later = 13 * hour + day + 1;
+    assert.deepEqual(
+        predictor.update(snapshot(later, 50, windowQuota(7 * day, later))).quotas.session,
+        unknown,
+    );
 });
 
 test("cached forecasts expire after a gap, their predicted time, or reset", () => {
