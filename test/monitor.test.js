@@ -1801,6 +1801,40 @@ test("unexpected inventory failures expose a useful generic error", async () => 
     assert.match(monitor.state.bankedResetError, /Unable to load.*Try again later/);
 });
 
+for (const action of ["cancel", "disable", "switch account"]) {
+    test(`expiry blocked by manual confirmation retries after a delay: ${action}`, async (t) => {
+        const { monitor, settings, callbacks } = scheduledMonitor(t, { expiryEnabled: true });
+        let account = credentials;
+        const changed = watchCredentials(t, () => account);
+        t.mock.method(Date, "now", () => clock.now * 1000);
+        const expiring = { ...selected, expires_at: new Date(1_800_000).toISOString() };
+        const redeemed = [];
+        api.usage = () => ({ quotas: [] });
+        api.list = () => (clock.now && !redeemed.length ? { credits: [expiring] } : emptyInventory);
+        api.redeem = (id) => redeemed.push(id);
+        monitor.start();
+        await tick(0);
+        await tick(1199);
+        assert.equal(await monitor.prepareBankedReset(selected.id), expiring);
+        await tick(1200);
+        await tick(1290);
+        assert.deepEqual(redeemed, [], "confirmation retains ownership");
+        monitor.cancelBankedResetPreparation();
+        await tick(1291);
+        assert.deepEqual(redeemed, [], "cancel does not immediately redeem");
+        if (action === "disable") {
+            settings.expiryEnabled = false;
+            callbacks.get("changed::auto-apply")();
+        } else if (action === "switch account") {
+            account = { ...credentials, accountFingerprint: "other" };
+            changed();
+            await flushRefreshes();
+        }
+        await tick(1350);
+        assert.deepEqual(redeemed, action === "cancel" ? [selected.id] : []);
+    });
+}
+
 for (const manualFirst of [false, true]) {
     test(`manual selection owns shared refresh through confirmation (manual first: ${manualFirst})`, async () => {
         const { monitor } = fixture();

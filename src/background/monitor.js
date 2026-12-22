@@ -30,6 +30,7 @@ import {
 import { formatRefreshFailure } from "./refresh-error-message.js";
 
 const BANKED_RESET_BACKGROUND_REFRESH_SECONDS = 20 * 60;
+const BANKED_RESET_EXPIRY_RETRY_US = 60 * 1_000_000;
 const BANKED_RESET_POPUP_COOLDOWN_US = 5 * 60 * 1_000_000;
 
 const AUTO_APPLY_BANKED_RESET_WINDOW_MS = 60 * 60 * 1000;
@@ -97,6 +98,7 @@ export class CodexMonitor {
         this._backgroundTimeoutId = null;
         this._nextUsageRefresh = Infinity;
         this._nextExpiryRefresh = Infinity;
+        this._expiryRetryAt = Infinity;
         this._refreshPromise = null;
         this._refreshCancellable = null;
         this._lastUsageCredentials = null;
@@ -241,6 +243,10 @@ export class CodexMonitor {
                 : Infinity;
     }
 
+    get _expiryDeadline() {
+        return Math.min(this._nextExpiryRefresh, this._expiryRetryAt);
+    }
+
     _runBackgroundRefresh(cache = null) {
         if (!this._backgroundStarted || this._lifecycleCancellable.is_cancelled()) return;
         this._removeBackgroundTimeout();
@@ -248,14 +254,14 @@ export class CodexMonitor {
         // Startup can share expiry inventory, but only cache completion arms periodic usage.
         const usageDue = cache !== null || this._nextUsageRefresh <= now;
         const expiryDue =
-            this._nextExpiryRefresh <= now &&
-            !this._autoApplyBankedResetCancellable?.is_cancelled();
+            this._expiryDeadline <= now && !this._autoApplyBankedResetCancellable?.is_cancelled();
         if (usageDue && cache === null) this._setNextUsageRefresh(now);
         if (expiryDue) {
+            this._expiryRetryAt = Infinity;
             this._nextExpiryRefresh = now + BANKED_RESET_BACKGROUND_REFRESH_SECONDS * 1_000_000;
         }
         // Let an interrupted check release inventory before starting a new expiry check.
-        const nextExpiry = this._nextExpiryRefresh > now ? this._nextExpiryRefresh : Infinity;
+        const nextExpiry = this._expiryDeadline > now ? this._expiryDeadline : Infinity;
         const next = Math.min(this._nextUsageRefresh, nextExpiry);
         if (next !== Infinity) {
             this._backgroundTimeoutId = GLib.timeout_add(
@@ -277,6 +283,10 @@ export class CodexMonitor {
     }
 
     async _refreshInBackground(usageDue, expiryDue, cache) {
+        if (expiryDue && this._bankedResetPreparation) {
+            this._bankedResetPreparation.retryExpiry = true;
+            expiryDue = false;
+        }
         if (
             usageDue &&
             expiryDue &&
@@ -437,7 +447,13 @@ export class CodexMonitor {
         )
             return null;
         // Ownership spans the fetch, confirmation dialog, and manual redemption.
-        const preparation = { creditId, credentials: null, accountChanged: false };
+        const preparation = {
+            creditId,
+            credentials: null,
+            accountChanged: false,
+            retryExpiry: this._pendingExpiryCheck,
+        };
+        this._pendingExpiryCheck = false;
         const selectionCredentials = this._bankedResetCredentials;
         this._bankedResetPreparation = preparation;
         let prepared = false;
@@ -476,7 +492,7 @@ export class CodexMonitor {
             return credit;
         } finally {
             if (!prepared && this._bankedResetPreparation === preparation) {
-                this._bankedResetPreparation = null;
+                this.cancelBankedResetPreparation();
             }
             // Manual validation reports failures via notification, not a second inventory row.
             if (ownsInventoryRefresh) this._bankedResetError = null;
@@ -505,7 +521,13 @@ export class CodexMonitor {
 
     cancelBankedResetPreparation() {
         if (this._redeemingBankedReset) return;
+        const preparation = this._bankedResetPreparation;
         this._bankedResetPreparation = null;
+        if (preparation?.retryExpiry && !preparation.accountChanged && this._autoApplyBankedReset) {
+            // Give the user time after dismissal; never redeem from the confirmation inventory.
+            this._expiryRetryAt = GLib.get_monotonic_time() + BANKED_RESET_EXPIRY_RETRY_US;
+            this._runBackgroundRefresh();
+        }
     }
 
     async redeemBankedReset(creditId) {
@@ -822,6 +844,7 @@ export class CodexMonitor {
         this._bankedResetSnapshot = null;
         this._bankedResetInventoryRecheck = null;
         this._bankedResetRecovery = null;
+        this._expiryRetryAt = Infinity;
         this._bankedResetCredentials = null;
         this._bankedResetInventoryStale = false;
         this._bankedResetRefreshAttemptAt = null;
@@ -859,6 +882,7 @@ export class CodexMonitor {
                 const wasEnabled = this._autoApplyBankedReset;
                 this._autoApplyBankedReset = enabled;
                 if (enabled === wasEnabled) return;
+                this._expiryRetryAt = Infinity;
                 this._nextExpiryRefresh = enabled ? GLib.get_monotonic_time() : Infinity;
                 // Keep a shared check alive if the other trigger can still use it.
                 if (!enabled && !this._autoApplyBankedResetOnUsage)
@@ -1291,7 +1315,7 @@ export class CodexMonitor {
             ) {
                 await this._refreshBankedResetsForAutoApply(pending.snapshot);
             }
-            if (this._backgroundStarted && this._nextExpiryRefresh <= GLib.get_monotonic_time())
+            if (this._backgroundStarted && this._expiryDeadline <= GLib.get_monotonic_time())
                 this._runBackgroundRefresh();
         }
     }
