@@ -150,8 +150,9 @@ export class UsageService {
         });
         cancellable?.set_error_if_cancelled();
 
+        let history;
         try {
-            await this.#appendSnapshotToHistory(snapshot, credentials, cancellable);
+            history = await this.#appendSnapshotToHistory(snapshot, credentials, cancellable);
         } catch (error) {
             if (
                 isCancellationError(error) ||
@@ -177,16 +178,26 @@ export class UsageService {
             }
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
         }
-        if (!hasSameCodexAccount(credentials, this.#predictionAccount)) {
-            this.#predictor = new UsagePredictor();
-            this.#predictionAccount = credentials;
-        }
         // Observe every successful poll, even when history coalesces idle intervals.
         this.#snapshots.set(snapshot, {
             credentials,
-            prediction: this.#predictor.update(snapshot),
+            prediction: this.#observe(snapshot, credentials, history),
         });
         return snapshot;
+    }
+
+    #observe(snapshot, credentials, history, cached = false) {
+        const sameAccount = hasSameCodexAccount(credentials, this.#predictionAccount);
+        if (sameAccount && !cached) return this.#predictor.update(snapshot);
+
+        const predictor = new UsagePredictor();
+        if (history) predictor.restore(snapshot, history.rows, history.first);
+        // A late cache read must not replace live state or advance its clock.
+        if (!sameAccount && (!cached || snapshot.fetchedAt <= Date.now() / 1000)) {
+            this.#predictor = predictor;
+            this.#predictionAccount = credentials;
+        }
+        return predictor.update(snapshot);
     }
 
     async readHistory({ cancellable = null, credentials = null } = {}) {
@@ -409,6 +420,7 @@ export class UsageService {
         };
         if (history.path) await this.#historyAccess.run(history.path, persist);
         else await persist();
+        return history;
     }
 
     async #persistHistoryRow(history, row, cancellable) {
@@ -501,9 +513,18 @@ export class UsageService {
         if (!hasSameCodexAccount(credentials, record?.credentials)) {
             throw new Error("No snapshot available for the current account");
         }
+        let history;
+        if (!record.prediction) {
+            try {
+                history = await this.#loadHistory(credentials, cancellable);
+            } catch (error) {
+                if (isCancellationError(error)) throw error;
+                // A missing history must not hide an exhausted quota.
+            }
+        }
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-        // Cached snapshots can show exhaustion but must never advance live estimators.
-        return record.prediction ?? new UsagePredictor().update(currentSnapshot);
+        record.prediction ??= this.#observe(currentSnapshot, credentials, history, true);
+        return record.prediction;
     }
 }
 

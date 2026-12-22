@@ -142,6 +142,67 @@ test("reports exhaustion immediately, and considers exhaustion at or after reset
     }
 });
 
+function row(seconds, usedPercent, resetAt = reset) {
+    return {
+        timestamp: new Date((start + seconds) * 1000).toISOString(),
+        quotas: [{ id: "session", usedPercent, resetAt }],
+    };
+}
+
+test("replays retained readings once and continues smoothing from the cached timestamp", () => {
+    const predictor = new UsagePredictor();
+    const current = snapshot(1500, 40);
+    predictor.restore(
+        current,
+        [row(-1, 0), row(0, 10, reset - 1), row(600, 20, reset + 1), row(1500, 99), row(1600, 100)],
+        1,
+    );
+    const rate = (10 / 600 + 20 / 900) / 2;
+    expectTime(predictor.update(current).quotas.session, 1500 + 60 / rate);
+    expectTime(predictor.update(current).quotas.session, 1500 + 60 / rate);
+    expectTime(predictor.update(snapshot(2400, 40)).quotas.session, 2400 + 120 / rate);
+});
+
+test("history cannot bridge a reset, missing metadata, decrease, or interruption", () => {
+    for (const rows of [
+        [row(1000, 0, reset + 2)],
+        [row(1000, 0, null)],
+        [row(1000, 0, NaN)],
+        [row(0, 50), row(2700, 20)],
+        [row(0, 0), row(2701, 15)],
+        [row(0, 0), { ...row(2000, 5), quotas: [{ id: "other", usedPercent: 5, resetAt: reset }] }],
+    ]) {
+        const predictor = new UsagePredictor();
+        const current = snapshot(3000, 30);
+        predictor.restore(current, rows);
+        assert.deepEqual(predictor.update(current).quotas.session, unknown);
+    }
+});
+
+test("excludes samples outside the current window even with a matching reset", () => {
+    const predictor = new UsagePredictor();
+    const current = snapshot(600, 20);
+    predictor.restore(current, [row(-10, 0)]);
+    assert.deepEqual(predictor.update(current).quotas.session, unknown);
+});
+
+test("restores weekly history while a new session warms up independently", () => {
+    const predictor = new UsagePredictor();
+    const current = snapshot(900, 20, { resetAt: reset + 900 });
+    current.quotas.push({
+        ...current.quotas[0],
+        id: "weekly",
+        resetAt: reset,
+        limitWindowSeconds: 604800,
+    });
+    const saved = row(0, 10);
+    saved.quotas.push({ ...saved.quotas[0], id: "weekly" });
+    predictor.restore(current, [saved]);
+    const result = predictor.update(current);
+    assert.deepEqual(result.quotas.session, unknown);
+    expectTime(result.quotas.weekly, 8100);
+});
+
 test("cached forecasts expire after a gap, their predicted time, or reset", () => {
     const predictor = new UsagePredictor();
     predictor.update(snapshot(0, 50));

@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - Quota forecasts now follow recent usage and slow down during idle periods instead of averaging usage over the entire window.
-- Forecasts now require at least 10 minutes of live readings for each usage window.
+- Forecasts now require at least 10 minutes of readings per usage window, including recent readings saved before an update or restart.
 - Updated forecast labels to show whether the quota will last until reset at the current pace.
 
 ### Fixed

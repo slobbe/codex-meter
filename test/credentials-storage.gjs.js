@@ -545,10 +545,31 @@ try {
             increased.fetchedAt + (100 - usedPercent) / rate,
             "measure from the last successful idle poll, not the failed request",
         );
+        // Coalescing left a 50-minute gap between minutes 40 and 90. Only the
+        // last 20 minutes can seed the rate after restart.
+        const restoredRate = usedPercent / (20 * 60);
         assertEqual(
-            (await reopened.predict(null)).quotas.weekly.trend,
-            "unknown",
-            "cached readings alone cannot establish a pace",
+            (await reopened.predict(null)).quotas.weekly.estimatedLimitAt,
+            increased.fetchedAt + (100 - usedPercent) / restoredRate,
+            "restart restores a forecast without bridging a gap in saved readings",
+        );
+        Date.now = () => start + 115 * 60_000;
+        usedPercent = 15;
+        const live = await reopened.refresh();
+        const continued = (await reopened.predict(live)).quotas.weekly;
+        const fresh = new UsageService(authPath);
+        const firstLive = await fresh.refresh();
+        const weight = 2 ** (-5 / 15);
+        const continuedRate = weight * restoredRate + (1 - weight) * (5 / 300);
+        assertEqual(
+            continued.estimatedLimitAt,
+            live.fetchedAt + (100 - usedPercent) / continuedRate,
+            "live refresh continues the restored rate",
+        );
+        assertEqual(
+            (await fresh.predict(firstLive)).quotas.weekly.estimatedLimitAt,
+            continued.estimatedLimitAt,
+            "first live refresh also restores history without a cache read",
         );
         await writeCredentials(authPath, "account-b");
         Date.now = () => start + 120 * 60_000;

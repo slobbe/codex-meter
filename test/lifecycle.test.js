@@ -40,6 +40,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const hasSameQuotaValues = () => false;
     export const toHistoryEntry = snapshot => snapshot;
     export class UsagePredictor {
+        restore() {}
         update() { return {}; }
     }
 
