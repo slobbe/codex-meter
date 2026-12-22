@@ -145,6 +145,8 @@ function notificationQuota(usedPercent, overrides = {}) {
 function enableNotifications(monitor) {
     monitor._usageNotifications = true;
     monitor._usageNotificationThreshold = 10;
+    // These tests simulate a session that is already running.
+    monitor._usageNotificationState.baselineObserved = true;
 }
 
 test("usage notifications are opt-in, inclusive at threshold, and deduplicated per level", () => {
@@ -259,8 +261,6 @@ test("same-cycle alerts do not repeat when replacing monitors A → B → A", as
     await refresh("/b/auth.json", stateB);
     await refresh("/a/auth.json", stateA);
     assert.deepEqual(notifications, [
-        ["/a/auth.json", "5 hours usage window is running low: 10% left."],
-        ["/b/auth.json", "5 hours usage window is running low: 10% left."],
         ["/a/auth.json", "5 hours usage window exhausted."],
         ["/a/auth.json", "5 hours usage window is running low: 9% left."],
         ["/a/auth.json", "Codex account usage limit reached."],
@@ -268,12 +268,85 @@ test("same-cycle alerts do not repeat when replacing monitors A → B → A", as
     ]);
 });
 
+test("the first observation of a session records state without alerting", () => {
+    const { monitor, notifications } = fixture();
+    monitor._usageNotifications = true;
+    monitor._usageNotificationThreshold = 10;
+    const low = notificationQuota(95);
+    const exhausted = notificationQuota(100, { id: "weekly", label: "Weekly" });
+
+    // Usage that is already low or exhausted when the session starts was
+    // reported before the session started.
+    monitor._notifyUsage({ quotas: [low, exhausted] });
+    assert.deepEqual(notifications, []);
+
+    // The recorded baseline must not alert on later polls of the same cycle.
+    monitor._notifyUsage({ quotas: [low, exhausted] });
+    assert.deepEqual(notifications, []);
+
+    // Live transitions in the same session still alert.
+    monitor._notifyUsage({ quotas: [notificationQuota(91, { resetAt: 10_000_000_059 })] });
+    assert.deepEqual(notifications, ["5 hours usage window is running low: 9% left."]);
+    monitor._notifyUsage({ quotas: [notificationQuota(100)] });
+    assert.deepEqual(notifications, [
+        "5 hours usage window is running low: 9% left.",
+        "5 hours usage window exhausted.",
+    ]);
+});
+
+test("a re-login does not repeat low-usage alerts for the same cycle", async (t) => {
+    const notifications = [];
+    let usedPercent = 80;
+    api.usage = () => ({ quotas: [notificationQuota(usedPercent)] });
+    t.after(() => delete api.usage);
+    const settings = {
+        connect() {},
+        disconnect() {},
+        get_boolean: () => true,
+        get_uint: () => 10,
+    };
+    async function login() {
+        // enable() in extension.js creates a fresh notification state per login.
+        const monitor = new CodexMonitor(
+            settings,
+            (message, settle) => {
+                notifications.push(message);
+                settle?.(true);
+            },
+            "/a/auth.json",
+            { identity: null, states: new Map() },
+        );
+        await monitor.refreshUsage();
+        monitor.stop();
+    }
+
+    // Session 1: the session starts below the threshold, then usage crosses it.
+    const session = new CodexMonitor(
+        settings,
+        (message, settle) => {
+            notifications.push(message);
+            settle?.(true);
+        },
+        "/a/auth.json",
+        { identity: null, states: new Map() },
+    );
+    await session.refreshUsage();
+    assert.deepEqual(notifications, [], "usage below the threshold is already known");
+    usedPercent = 92;
+    await session.refreshUsage();
+    session.stop();
+    assert.deepEqual(notifications, ["5 hours usage window is running low: 8% left."]);
+
+    await login();
+    assert.deepEqual(notifications.length, 1, "the re-login stays silent for the same cycle");
+});
+
 for (const changed of [false, true]) {
     test(`returning to an inactive path ${changed ? "rearms alerts for a changed account" : "deduplicates alerts for the same account"}`, async (t) => {
         const notifications = [];
         const statesByPath = new Map([
-            ["/a/auth.json", { identity: null, states: new Map() }],
-            ["/b/auth.json", { identity: null, states: new Map() }],
+            ["/a/auth.json", { identity: null, states: new Map(), baselineObserved: true }],
+            ["/b/auth.json", { identity: null, states: new Map(), baselineObserved: true }],
         ]);
         const accounts = new Map([
             ["/a/auth.json", credentials],
@@ -321,14 +394,14 @@ test("dropped alerts retry on return to the same credentials, but queued and sho
         accountLimitSnapshot(true, 100, 60),
         accountLimitSnapshot(true, 99, 60),
     ]) {
-        const states = { identity: null, states: new Map() };
+        const states = { identity: null, states: new Map(), baselineObserved: true };
         const deliveries = [];
         const createMonitor = (path, pathStates) => {
             const monitor = new CodexMonitor(
                 { connect() {}, disconnect() {}, get_boolean: () => true, get_uint: () => 10 },
                 (message, settle) => deliveries.push({ path, message, settle }),
                 path,
-                pathStates,
+                pathStates ?? { identity: null, states: new Map(), baselineObserved: true },
             );
             return monitor;
         };
@@ -339,7 +412,11 @@ test("dropped alerts retry on return to the same credentials, but queued and sho
         deliveries[0].settle(false);
         first.stop();
 
-        const other = createMonitor("/b/auth.json", { identity: null, states: new Map() });
+        const other = createMonitor("/b/auth.json", {
+            identity: null,
+            states: new Map(),
+            baselineObserved: true,
+        });
         other._notifyUsage(snapshot);
         deliveries[1].settle(true);
         other.stop();
@@ -401,10 +478,15 @@ test("unattributed account exhaustion alerts once until a live refresh clears th
         get_boolean: () => true,
         get_uint: () => 10,
     };
-    const monitor = new CodexMonitor(settings, (message, settle) => {
-        notifications.push(message);
-        settle?.(true);
-    });
+    const monitor = new CodexMonitor(
+        settings,
+        (message, settle) => {
+            notifications.push(message);
+            settle?.(true);
+        },
+        undefined,
+        { identity: null, states: new Map(), baselineObserved: true },
+    );
     t.after(() => {
         monitor.stop();
         delete api.usage;
@@ -761,7 +843,7 @@ test("reset delivery survives cycle and monitor replacement, with retries only a
 test("monitor replacement cannot reuse exhaustion after discarding deferred early recovery", async (t) => {
     let now = 1_000;
     t.mock.method(Date, "now", () => now * 1000);
-    const states = { identity: null, states: new Map() };
+    const states = { identity: null, states: new Map(), baselineObserved: true };
     const notifications = [];
     let snapshot = { quotas: [notificationQuota(100, { resetAt: 2_000 })] };
     const createMonitor = () => {

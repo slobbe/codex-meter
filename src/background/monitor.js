@@ -1088,6 +1088,11 @@ export class CodexMonitor {
     }
 
     _notifyUsage(snapshot) {
+        // The first observation of a session records state without alerting: the
+        // user was already notified before this session started, and a re-login
+        // must not repeat alerts for a cycle that is still running.
+        const baseline = !this._usageNotificationState?.baselineObserved;
+        if (this._usageNotificationState) this._usageNotificationState.baselineObserved = true;
         if (!this._usageNotifications || this._lifecycleCancellable.is_cancelled()) return;
         const now = Date.now() / 1000;
         const activeQuotas = snapshot.quotas.filter((quota) => (quota.resetAt ?? Infinity) > now);
@@ -1133,15 +1138,18 @@ export class CodexMonitor {
 
             if (exhausted) {
                 if (!state.exhausted) {
-                    queueUsageAlert(
-                        this._notify,
-                        state,
-                        "exhausted",
-                        format(
-                            _("%s usage window exhausted."),
-                            getDistinctUsageQuotaLabel(quota, snapshot.quotas),
-                        ),
-                    );
+                    if (baseline) state.exhausted = true;
+                    else {
+                        queueUsageAlert(
+                            this._notify,
+                            state,
+                            "exhausted",
+                            format(
+                                _("%s usage window exhausted."),
+                                getDistinctUsageQuotaLabel(quota, snapshot.quotas),
+                            ),
+                        );
+                    }
                 }
                 accountState?.windows.add(state);
             } else if (
@@ -1149,16 +1157,19 @@ export class CodexMonitor {
                 !state.warned &&
                 remaining <= this._usageNotificationThreshold
             ) {
-                queueUsageAlert(
-                    this._notify,
-                    state,
-                    "warned",
-                    format(
-                        _("%s usage window is running low: %s left."),
-                        getDistinctUsageQuotaLabel(quota, snapshot.quotas),
-                        `${Number(remaining.toFixed(1)).toLocaleString()}%`,
-                    ),
-                );
+                if (baseline) state.warned = true;
+                else {
+                    queueUsageAlert(
+                        this._notify,
+                        state,
+                        "warned",
+                        format(
+                            _("%s usage window is running low: %s left."),
+                            getDistinctUsageQuotaLabel(quota, snapshot.quotas),
+                            `${Number(remaining.toFixed(1)).toLocaleString()}%`,
+                        ),
+                    );
+                }
             }
         }
         // A queued alert can outlive its window. Only fall back if every delivery failed.
@@ -1167,12 +1178,15 @@ export class CodexMonitor {
             if (typeof window.exhausted === "boolean") accountState.windows.delete(window);
         }
         if (needsAccountAlert && !accountState.exhausted && !accountState.windows.size) {
-            queueUsageAlert(
-                this._notify,
-                accountState,
-                "exhausted",
-                _("Codex account usage limit reached."),
-            );
+            if (baseline) accountState.exhausted = true;
+            else {
+                queueUsageAlert(
+                    this._notify,
+                    accountState,
+                    "exhausted",
+                    _("Codex account usage limit reached."),
+                );
+            }
         }
         if (this._redeemingBankedReset) {
             // Preserve order and observation times if redemption later fails.

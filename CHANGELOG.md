@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Login no longer repeats low-usage or exhausted alerts for a quota cycle that was already reported in a previous session.
 - Retried automatic redemption when a manual confirmation blocked the expiry check.
 - Refreshed usage after a banked reset completed while switching credentials files for the same account.
 - Prevented delayed usage responses from triggering outdated quota alerts after a banked reset.
