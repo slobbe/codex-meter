@@ -8,13 +8,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- Quota forecasts now follow recent usage and slow down during idle periods instead of averaging usage over the entire window.
-- Forecasts now require at least 10 minutes of readings per usage window, including recent readings saved before an update or restart.
-- Updated forecast labels to show whether the quota will last until reset at the current pace.
+- Quota forecasts now use an exponentially weighted moving average (EWMA) of recent consumption rates.
+- Forecasts require 10 minutes of readings per window, including saved readings.
+- Labels show whether quota will last until reset at the current pace.
 
 ### Fixed
 
-- Stopped showing outdated forecasts after a reset, the estimated exhaustion time, or more than 45 minutes without a successful reading.
+- Hid stale forecasts after a reset, predicted exhaustion, or a gap of over 45 minutes.
 
 ## v0.14.1 (2026-12-15)
 
