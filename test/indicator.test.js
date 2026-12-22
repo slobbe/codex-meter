@@ -97,6 +97,7 @@ function createIndicator() {
     indicator._settings = { topPanelIndicatorIcon: "text" };
     indicator.menu = { isOpen: true };
     indicator._uiCancellable = new Cancellable();
+    indicator._pendingRefreshes = 0;
     indicator._monitor = {
         state: { snapshot: {} },
         cancellationCount: 0,
@@ -563,6 +564,39 @@ test("the popup Refresh action calls the monitor's manual refresh", () => {
     indicator._popupMenu.onRefresh();
     assert.equal(calls, 1);
 });
+
+for (const first of ["refresh", "redemption failure", "destruction"]) {
+    test(`overlapping refresh and redemption stay busy until both settle (${first} first)`, async () => {
+        const indicator = createIndicator();
+        const refreshing = [];
+        indicator._popupMenu = { setRefreshing: (value) => refreshing.push(value) };
+        const refresh = Promise.withResolvers();
+        const redemption = Promise.withResolvers();
+        indicator._monitor.refreshManually = () => refresh.promise;
+        indicator._monitor.redeemBankedReset = () => redemption.promise;
+        const refreshingUsage = indicator._refreshManually();
+        const redeeming = indicator._redeemBankedReset("selected");
+
+        if (first === "destruction") {
+            indicator.destroy();
+            indicator._popupMenu = null;
+        }
+        if (first === "redemption failure") {
+            redemption.reject(new Error("redemption failed"));
+            await assert.rejects(redeeming, /redemption failed/);
+            assert.equal(refreshing.at(-1), true);
+            refresh.resolve();
+            await refreshingUsage;
+        } else {
+            refresh.resolve();
+            await refreshingUsage;
+            assert.equal(refreshing.at(-1), true);
+            redemption.resolve();
+            await redeeming;
+        }
+        assert.deepEqual(refreshing, first === "destruction" ? [true] : [true, false]);
+    });
+}
 
 for (const [method, operation] of [
     ["_refreshManually", "refreshManually"],

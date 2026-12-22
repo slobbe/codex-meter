@@ -29,6 +29,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         this._menuSyncId = 0;
         this._resetConfirmationDialog = null;
         this._uiCancellable = new Gio.Cancellable();
+        this._pendingRefreshes = 0;
         this._panelBox = new St.BoxLayout({
             y_align: Clutter.ActorAlign.CENTER,
             style_class: "cx-panel-box",
@@ -138,13 +139,25 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         });
     }
 
-    async _refreshManually() {
+    _refreshManually() {
+        return this._withRefreshFeedback(() => this._monitor.refreshManually());
+    }
+
+    _redeemBankedReset(creditId) {
+        return this._withRefreshFeedback(() => this._monitor.redeemBankedReset(creditId));
+    }
+
+    async _withRefreshFeedback(operation) {
         const cancellable = this._uiCancellable;
-        this._popupMenu.setRefreshing(true);
+        this._pendingRefreshes++;
+        if (this._pendingRefreshes === 1) this._popupMenu.setRefreshing(true);
         try {
-            await this._monitor.refreshManually();
+            await operation();
         } finally {
-            if (!cancellable.is_cancelled()) this._popupMenu.setRefreshing(false);
+            if (!cancellable.is_cancelled()) {
+                this._pendingRefreshes--;
+                if (this._pendingRefreshes === 0) this._popupMenu.setRefreshing(false);
+            }
         }
     }
 
@@ -184,16 +197,6 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         this._resetConfirmationDialog = dialog;
         if (dialog) dialog.connect("destroy", clearDialog);
         else this._monitor.cancelBankedResetPreparation();
-    }
-
-    async _redeemBankedReset(creditId) {
-        const cancellable = this._uiCancellable;
-        this._popupMenu.setRefreshing(true);
-        try {
-            await this._monitor.redeemBankedReset(creditId);
-        } finally {
-            if (!cancellable.is_cancelled()) this._popupMenu.setRefreshing(false);
-        }
     }
 
     _syncLabel() {
