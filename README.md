@@ -28,18 +28,9 @@ Codex Meter is a GNOME Shell extension for Linux that tracks your OpenAI Codex u
 
 ### How forecasts work
 
-Codex Meter divides the change in usage by the time between successful readings. It smooths these rates with an exponentially weighted moving average (EWMA). The 5-hour forecast reacts quickly to changes in pace. The weekly forecast gives more weight to earlier sessions.
+Codex Meter uses an exponentially weighted moving average (EWMA) to estimate whether your quota will last until reset at your recent pace. The weekly forecast is less sensitive to short bursts of activity.
 
-| Usage window | EWMA half-life     | Readings needed | Maximum gap |
-| ------------ | ------------------ | --------------- | ----------- |
-| 5 hours      | 15 minutes         | 10 minutes      | 45 minutes  |
-| Weekly       | 8 hours 24 minutes | 1 hour          | 24 hours    |
-
-The half-life is 5% of the window (5 minutes to 24 hours). The minimum observation period is 1/30 of the window (10 minutes to 1 hour). The maximum gap is 15% of the window (45 minutes to 24 hours).
-
-The forecast assumes the recent rate continues until reset. Unchanged readings slow the estimated rate. Failed requests do not count as idle time. Whole percentages can hide small changes, so estimates can shift when usage ticks up.
-
-After a restart, Codex Meter reuses readings from the same account and window. A reset, a decrease in usage, or a gap beyond the maximum starts a new observation period. Saved history combines unchanged readings, so you may need fresh readings after a long idle period.
+The 5-hour forecast needs 10 minutes of readings. The weekly forecast needs 1 hour. Recent saved readings count toward both.
 
 ## Requirements
 
