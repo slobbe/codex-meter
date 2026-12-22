@@ -7,6 +7,10 @@ on:
                 description: Development branch to merge, for example dev/0.14.0
                 required: true
                 type: string
+            release_highlights:
+                description: Release highlights (optional, shown above the changelog)
+                required: false
+                type: string
 
 permissions:
     contents: write
@@ -121,6 +125,7 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   RELEASE_BRANCH: ${{ steps.source.outputs.release_branch }}
                   RELEASE_SHA: ${{ steps.finalized.outputs.release_sha }}
+                  RELEASE_HIGHLIGHTS: ${{ inputs.release_highlights }}
                   TAG: ${{ steps.source.outputs.tag }}
               shell: bash
               run: |
@@ -135,5 +140,5 @@ jobs:
                     git tag -a "${TAG}" "${RELEASE_SHA}" -m "Release ${TAG}"
                   fi
                   git push --atomic origin "${RELEASE_SHA}:refs/heads/main" "refs/tags/${TAG}"
-                  gh workflow run release.yml --ref "${TAG}"
+                  gh workflow run release.yml --ref "${TAG}" -f release_highlights="${RELEASE_HIGHLIGHTS}"
                   git push --force-with-lease="${ref}:${RELEASE_SHA}" origin ":${ref}"

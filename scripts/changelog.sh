@@ -50,6 +50,9 @@ body=${body%%+([[:space:]])}
 [[ -n $body ]] || fail "Changelog entry for $tag is empty"
 
 if [[ $action == extract ]]; then
+    if [[ ${RELEASE_HIGHLIGHTS:-} =~ [^[:space:]] ]]; then
+        printf '%s\n\n' "$RELEASE_HIGHLIGHTS"
+    fi
     printf '%s\n' "$body"
     exit 0
 fi

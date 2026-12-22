@@ -14,11 +14,12 @@ function createDirectory(t) {
     return directory;
 }
 
-function extractNotes(t, changelog, tag) {
+function extractNotes(t, changelog, tag, highlights = "") {
     const directory = createDirectory(t);
     writeFileSync(join(directory, "CHANGELOG.md"), changelog);
     return spawnSync("bash", [script, "extract", tag], {
         cwd: directory,
+        env: { ...process.env, RELEASE_HIGHLIGHTS: highlights },
         encoding: "utf8",
     });
 }
@@ -80,6 +81,21 @@ test("release notes contain only the matching version body and preserve Markdown
         result.stdout,
         "### New\n\n- A feature.\n\n### Fixed\n\n- A fix with **Markdown** and `code`.\n",
     );
+});
+
+test("release highlights precede the changelog and preserve literal text", (t) => {
+    const highlights = "Forecasts now show **accuracy** & `usage` at 50%.";
+    const result = extractNotes(t, changelog, "v0.10.2", highlights);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `${highlights}\n\n### Changed\n\n- Latest change.\n`);
+});
+
+test("blank release highlights add no spacing", (t) => {
+    const result = extractNotes(t, changelog, "v0.10.2", "  \t");
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "### Changed\n\n- Latest change.\n");
 });
 
 test("release notes support the latest entry marked as unreleased", (t) => {

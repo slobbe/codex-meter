@@ -5,6 +5,11 @@ on:
         tags:
             - "v[0-9]+.[0-9]+.[0-9]+"
     workflow_dispatch:
+        inputs:
+            release_highlights:
+                description: Release highlights (optional, shown above the changelog)
+                required: false
+                type: string
 
 permissions:
     contents: write
@@ -121,13 +126,14 @@ jobs:
             - name: Extract release notes from changelog
               env:
                   RELEASE_TAG: ${{ steps.source.outputs.tag }}
+                  RELEASE_HIGHLIGHTS: ${{ inputs.release_highlights }}
               shell: bash
               run: |
                   set -euo pipefail
                   bash scripts/changelog.sh extract "${RELEASE_TAG}" > "${RUNNER_TEMP}/release-notes.md"
 
             - name: Build extension bundle
-              run: make pack
+              run: make pack RELEASE_NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
 
             - name: Create GitHub release
               env:
