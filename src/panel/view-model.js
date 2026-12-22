@@ -5,6 +5,7 @@ import {
     sortUsageQuotas,
 } from "../codex/usage/model.js";
 import { createActivityGridViewModel } from "./activity-grid-model.js";
+import { currentPrediction } from "../codex/usage/prediction.js";
 
 export function createPanelBarViewModel(settings, snapshot, errorMessage, prediction = null) {
     if (errorMessage || !snapshot) {
@@ -17,6 +18,7 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
             accessibleDescription: loading ? _("Loading usage") : _("Usage unavailable"),
         };
     }
+    prediction = currentPrediction(snapshot, prediction);
     const quotas = sortUsageQuotas(snapshot.quotas);
     const percentDisplayMode = settings.percentDisplayMode;
     const showBars =
@@ -93,6 +95,7 @@ export function createMenuViewModel(
             trend: createActivityGridViewModel(null),
         };
     }
+    prediction = currentPrediction(snapshot, prediction);
     const quotas = sortUsageQuotas(snapshot.quotas);
     return {
         errorMessage: null,
@@ -284,7 +287,7 @@ export function secondsUntil(unixTimestamp) {
 
 export function formatLimitPrediction(prediction, quota) {
     if (prediction?.trend === "limit reached") return _("Quota exhausted");
-    if (prediction?.trend === "safe") return _("Pace: safe");
+    if (prediction?.trend === "safe") return _("At this pace: lasts until reset");
     if (prediction?.trend !== "unsafe" || !Number.isFinite(prediction.estimatedLimitAt)) {
         return "";
     }
@@ -293,10 +296,10 @@ export function formatLimitPrediction(prediction, quota) {
             0,
             Math.round(quota?.resetAt - prediction.estimatedLimitAt),
         );
-        return format(_("Pace: runs out ~%s early"), formatDuration(secondsBeforeReset));
+        return format(_("At this pace: runs out ~%s early"), formatDuration(secondsBeforeReset));
     }
     return format(
-        _("Pace: runs out in ~%s"),
+        _("At this pace: runs out in ~%s"),
         formatDuration(secondsUntil(prediction.estimatedLimitAt)),
     );
 }

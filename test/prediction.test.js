@@ -1,293 +1,158 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
-import { predict } from "../src/codex/usage/prediction.js";
+import { UsagePredictor, currentPrediction } from "../src/codex/usage/prediction.js";
 import { toUsageSnapshot } from "../src/codex/usage/response.js";
-import { toHistoryEntry } from "../src/codex/usage/model.js";
 
-const fetchedAt = 1_700_001_800;
+const start = 1_700_000_000;
+const reset = start + 18_000;
+const unknown = { estimatedLimitAt: null, trend: "unknown" };
+const safe = { estimatedLimitAt: null, trend: "safe" };
 
-function createSnapshot(overrides = {}) {
+function snapshot(seconds, usedPercent, overrides = {}) {
     return {
-        fetchedAt,
-        planType: "plus",
+        fetchedAt: start + seconds,
         quotas: [
             {
                 id: "session",
-                label: "Session (5h)",
-                usedPercent: 16,
+                usedPercent,
                 limitWindowSeconds: 18_000,
-                resetAfterSeconds: 16_200,
-                resetAt: fetchedAt + 16_200,
-                limitReached: false,
-                ...overrides.session,
-            },
-            {
-                id: "weekly",
-                label: "Week",
-                usedPercent: 54,
-                limitWindowSeconds: 604_800,
-                resetAfterSeconds: 345_600,
-                resetAt: fetchedAt + 345_600,
-                limitReached: false,
-                ...overrides.weekly,
+                resetAt: reset,
+                resetAfterSeconds: 18_000 - seconds,
+                ...overrides,
             },
         ],
     };
 }
 
-test("predicts arbitrary quotas by ID regardless of order or removal", () => {
-    const snapshot = createSnapshot();
-    snapshot.quotas.push({ id: "window-90", label: "90 seconds", usedPercent: 25 });
-    const prediction = predict([], snapshot);
+function observations() {
+    const predictor = new UsagePredictor();
+    return (...args) => predictor.update(snapshot(...args)).quotas.session;
+}
 
-    assert.deepEqual(Object.keys(prediction), ["quotas"]);
-    assert.deepEqual(Object.keys(prediction.quotas), ["session", "weekly", "window-90"]);
-    assert.deepEqual(prediction.quotas["window-90"], {
-        estimatedLimitAt: null,
-        trend: "unknown",
-    });
-    snapshot.quotas.reverse();
-    assert.deepEqual(predict([], snapshot), prediction);
-    snapshot.quotas = snapshot.quotas.filter(({ id }) => id !== "weekly");
-    assert.deepEqual(predict([], snapshot), {
-        quotas: {
-            session: prediction.quotas.session,
-            "window-90": prediction.quotas["window-90"],
-        },
-    });
-    snapshot.quotas = [];
-    assert.deepEqual(predict([], snapshot), { quotas: {} });
+function expectTime(result, seconds) {
+    assert.equal(result.trend, "unsafe");
+    assert.ok(Math.abs(result.estimatedLimitAt - (start + seconds)) < 1e-6);
+}
+
+test("requires ten minutes and uses the first measured rate, not the window average", () => {
+    const poll = observations();
+    assert.deepEqual(poll(0, 40), unknown);
+    assert.deepEqual(poll(300, 45), unknown);
+    expectTime(poll(600, 50), 3600);
+    expectTime(poll(1134, 58.9), 3600);
 });
 
-test("keeps equal-duration predictions and persisted histories separate by API field ID", () => {
-    const window = {
-        used_percent: 0,
-        limit_window_seconds: 18_000,
-        reset_after_seconds: 18_000,
-        reset_at: fetchedAt + 16_200,
-    };
-    const response = {
-        plan_type: "pro",
-        rate_limit: {
-            limit_reached: false,
-            alpha_window: { ...window, used_percent: 0 },
-            beta_window: { ...window, used_percent: 40 },
-            gamma_window: { ...window, used_percent: 100 },
-        },
-    };
-    const previousSnapshot = toUsageSnapshot(response);
-    previousSnapshot.fetchedAt = fetchedAt - 1_800;
-    const history = [toHistoryEntry(previousSnapshot)];
-    assert.equal(new Set(history[0].quotas.map(({ id }) => id)).size, 3);
-
-    response.rate_limit.alpha_window.used_percent = 50;
-    for (const value of Object.values(response.rate_limit)) {
-        if (typeof value === "object") value.reset_after_seconds = 16_200;
-    }
-    response.rate_limit = Object.fromEntries(Object.entries(response.rate_limit).reverse());
-    const snapshot = toUsageSnapshot(response);
-    snapshot.fetchedAt = fetchedAt;
-
-    assert.deepEqual(predict(history, snapshot), {
-        quotas: {
-            "session-alpha_window": { estimatedLimitAt: fetchedAt + 1_800, trend: "unsafe" },
-            "session-beta_window": { estimatedLimitAt: null, trend: "safe" },
-            "session-gamma_window": { estimatedLimitAt: null, trend: "limit reached" },
-        },
-    });
+test("changing intensity has time-dependent weight at irregular intervals", () => {
+    const poll = observations();
+    poll(0, 10);
+    expectTime(poll(600, 20), 5400);
+    const faster = (10 / 600 + 30 / 900) / 2;
+    expectTime(poll(1500, 50), 1500 + 50 / faster);
+    const weight = 2 ** (-370 / 900);
+    const slower = weight * faster + (1 - weight) * (2 / 370);
+    expectTime(poll(1870, 52), 1870 + 48 / slower);
 });
 
-test("predicts from the current snapshot when history is empty", () => {
-    const prediction = predict([], createSnapshot());
-
-    assert.deepEqual(Object.keys(prediction), ["quotas"]);
-    assert.equal(prediction.quotas.session.trend, "unsafe");
-    assert.equal(prediction.quotas.weekly.trend, "unsafe");
+test("flat readings halve the rate every 15 minutes until quota lasts through reset", () => {
+    const poll = observations();
+    poll(0, 0);
+    expectTime(poll(600, 20), 3000);
+    expectTime(poll(1500, 20), 6300);
+    expectTime(poll(2400, 20), 12000);
+    assert.deepEqual(poll(3300, 20), safe);
+    assert.deepEqual(poll(5100, 20), safe);
 });
 
-test("a repeated snapshot cannot establish pace but can show exhaustion", () => {
-    const snapshot = createSnapshot({
-        session: { usedPercent: 0 },
-        weekly: { usedPercent: 100, resetAfterSeconds: 604_800, resetAt: fetchedAt + 604_800 },
-    });
-    const prediction = predict([toHistoryEntry(snapshot)], snapshot, 0);
-
-    assert.deepEqual(prediction.quotas.session, { estimatedLimitAt: null, trend: "unknown" });
-    assert.equal(prediction.quotas.weekly.trend, "limit reached");
+test("a quantised one-point step after a plateau does not become the full rate", () => {
+    const poll = observations();
+    poll(0, 95);
+    assert.deepEqual(poll(600, 95), safe);
+    const rate = 1 - 2 ** (-1 / 900);
+    expectTime(poll(601, 96), 601 + 4 / rate);
+    expectTime(poll(1501, 96), 1501 + 8 / rate);
 });
 
-test("anchors nonzero in-window history to the window start", () => {
-    const snapshot = createSnapshot({
-        session: {
-            usedPercent: 16,
-            resetAfterSeconds: 16_200,
-            resetAt: fetchedAt + 16_200,
-        },
-    });
-    const history = [
-        {
-            timestamp: new Date((fetchedAt - 120) * 1000).toISOString(),
-            quotas: [
-                { id: "session", usedPercent: 14 },
-                { id: "weekly", usedPercent: 54 },
-            ],
-        },
-    ];
-
-    const prediction = predict(history, snapshot);
-
-    assert.equal(prediction.quotas.session.trend, "unsafe");
-});
-
-test("preserves predictions for out-of-order history", () => {
-    const snapshot = createSnapshot();
-    const history = [
-        {
-            timestamp: new Date((fetchedAt - 600) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 12 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 4 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 3_600) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 100 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 1_200) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 8 }],
-        },
-    ];
-    const originalHistory = structuredClone(history);
-
-    const prediction = predict(history, snapshot);
-
-    assert.deepEqual(prediction.quotas.session, {
-        estimatedLimitAt: fetchedAt + 12_600,
-        trend: "unsafe",
-    });
-    assert.deepEqual(
-        prediction,
-        predict([history[2], history[1], history[3], history[0]], snapshot),
-    );
-    assert.deepEqual(history, originalHistory);
-});
-
-test("ignores history newer than the current snapshot", () => {
-    const snapshot = createSnapshot();
-    const history = [
-        {
-            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 4 }],
-        },
-        {
-            timestamp: new Date((fetchedAt + 120) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 100 }],
-        },
-    ];
-    const originalHistory = structuredClone(history);
-
-    assert.deepEqual(predict(history, snapshot).quotas.session, {
-        estimatedLimitAt: fetchedAt + 12_600,
-        trend: "unsafe",
-    });
-    assert.deepEqual(history, originalHistory);
-});
-
-test("preserves equal-timestamp order and prefers the snapshot at the latest timestamp", () => {
-    const history = [
-        {
-            timestamp: new Date(fetchedAt * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 100 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 4 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 12 }],
-        },
-        {
-            timestamp: new Date(fetchedAt * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 80 }],
-        },
-    ];
-
-    const prediction = predict(history, createSnapshot());
-
-    assert.deepEqual(prediction.quotas.session, {
-        estimatedLimitAt: fetchedAt + 12_600,
-        trend: "unsafe",
-    });
-});
-
-test("uses valid history endpoints when the snapshot has no finite usage value", () => {
-    const history = [
-        {
-            timestamp: new Date((fetchedAt - 600) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 12 }],
-        },
-        {
-            timestamp: new Date((fetchedAt - 1_800) * 1000).toISOString(),
-            quotas: [{ id: "session", usedPercent: 4 }],
-        },
-        { timestamp: "invalid", quotas: [{ id: "session", usedPercent: 100 }] },
-        {
-            timestamp: new Date((fetchedAt - 300) * 1000).toISOString(),
-            quotas: [{ id: "weekly", usedPercent: 100 }],
-        },
-    ];
-    for (const usedPercent of [NaN, Infinity, undefined]) {
-        const snapshot = createSnapshot({ session: { usedPercent } });
-        assert.deepEqual(predict(history, snapshot).quotas.session, {
-            estimatedLimitAt: fetchedAt + 12_600,
-            trend: "unsafe",
+test("keeps reordered equal-duration windows separate and resets only the changed window", () => {
+    const predictor = new UsagePredictor();
+    function poll(seconds, resetShift) {
+        const window = {
+            limit_window_seconds: 18_000,
+            reset_after_seconds: 18_000 - seconds,
+            reset_at: reset,
+        };
+        const alpha = { ...window, used_percent: 10 + seconds / 60, reset_at: reset + resetShift };
+        const beta = { ...window, used_percent: 35 };
+        const windows = seconds
+            ? { beta_window: beta, alpha_window: alpha }
+            : { alpha_window: alpha, beta_window: beta };
+        const reading = toUsageSnapshot({
+            plan_type: "pro",
+            rate_limit: { limit_reached: false, ...windows },
         });
+        reading.fetchedAt = start + seconds;
+        return predictor.update(reading).quotas;
+    }
+    poll(0, 0);
+    expectTime(poll(600, 1)["session-alpha_window"], 5400);
+    const changed = poll(1200, 1200);
+    assert.deepEqual(changed["session-alpha_window"], unknown);
+    assert.deepEqual(changed["session-beta_window"], safe);
+    expectTime(poll(1800, 1200)["session-alpha_window"], 5400);
+});
+
+test("a decrease or a gap longer than 45 minutes requires new observations", () => {
+    const poll = observations();
+    poll(0, 25);
+    expectTime(poll(600, 35), 4500);
+    assert.deepEqual(poll(700, 34), unknown);
+    assert.deepEqual(poll(1299, 34), unknown);
+    assert.deepEqual(poll(1300, 34), safe);
+    assert.deepEqual(poll(4000, 34), safe);
+    assert.deepEqual(poll(6701, 45), unknown);
+    expectTime(poll(7301, 55), 10001);
+});
+
+test("missing, invalid, duplicate, and out-of-order readings do not change the baseline", () => {
+    const predictor = new UsagePredictor();
+    const poll = (...args) => predictor.update(snapshot(...args)).quotas.session;
+    poll(0, 20);
+    expectTime(poll(600, 30), 4800);
+    assert.deepEqual(predictor.update({ fetchedAt: start + 700, quotas: [] }), { quotas: {} });
+    for (const value of [NaN, Infinity, undefined, null, -1, 101])
+        assert.deepEqual(poll(800, value), unknown);
+    for (const time of [NaN, Infinity, -1, 600]) assert.deepEqual(poll(time, 98), unknown);
+    for (const invalid of [
+        { resetAt: start },
+        { resetAt: Infinity },
+        { resetAfterSeconds: 0 },
+        { limitWindowSeconds: null },
+    ])
+        assert.deepEqual(poll(900, 90, invalid), unknown);
+    expectTime(poll(1200, 40), 4800);
+});
+
+test("reports exhaustion immediately, and considers exhaustion at or after reset safe", () => {
+    assert.deepEqual(observations()(0, 100), { trend: "limit reached", estimatedLimitAt: null });
+    for (const resetAt of [start + 5999, start + 6000, start + 6001]) {
+        const poll = observations();
+        poll(0, 0, { resetAt });
+        const result = poll(600, 10, { resetAt });
+        if (resetAt > start + 6000) expectTime(result, 6000);
+        else assert.deepEqual(result, safe);
     }
 });
 
-test("indexed prediction preserves window boundaries and skips discarded rows", () => {
-    const row = (offset, usedPercent, id = "session") => ({
-        timestamp: new Date((fetchedAt + offset) * 1000).toISOString(),
-        quotas: [{ id, usedPercent }],
+test("cached forecasts expire after a gap, their predicted time, or reset", () => {
+    const predictor = new UsagePredictor();
+    predictor.update(snapshot(0, 50));
+    const reading = snapshot(600, 75);
+    const forecast = predictor.update(reading);
+    assert.deepEqual(currentPrediction(reading, forecast, start + 1199), forecast);
+    assert.deepEqual(currentPrediction(reading, forecast, start + 1200), { quotas: {} });
+    assert.equal(currentPrediction(reading, forecast, start + 3301), null);
+    assert.equal(currentPrediction(reading, forecast, start), null);
+    const exhausted = snapshot(17_900, 100);
+    assert.deepEqual(currentPrediction(exhausted, predictor.update(exhausted), reset), {
+        quotas: {},
     });
-    const history = [
-        row(-1_800, 100), // Outside the retained range, even at the same timestamp.
-        row(-1_800, 10),
-        row(-1_800, 12),
-        row(-600, 20),
-        row(-600, 24),
-        row(-300, 10, "weekly"),
-        row(1, 100),
-    ];
-    for (const usedPercent of [26, NaN]) {
-        const snapshot = createSnapshot({ session: { usedPercent } });
-        assert.deepEqual(predict(history, snapshot, 1), predict(history.slice(1), snapshot));
-    }
-});
-
-test("uses the current snapshot when persisted history is stale", () => {
-    const snapshot = createSnapshot({
-        session: {
-            usedPercent: 16,
-            resetAfterSeconds: 16_200,
-            resetAt: fetchedAt + 16_200,
-        },
-    });
-    const history = [
-        {
-            timestamp: new Date((fetchedAt - 600) * 1000).toISOString(),
-            quotas: [
-                { id: "session", usedPercent: 1 },
-                { id: "weekly", usedPercent: 1 },
-            ],
-        },
-    ];
-
-    const prediction = predict(history, snapshot);
-
-    assert.equal(prediction.quotas.session.trend, "unsafe");
 });

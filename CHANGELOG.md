@@ -4,6 +4,18 @@ All notable changes from version 0.10.0 onward will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] v0.15.0
+
+### Changed
+
+- Quota forecasts now follow recent usage and slow down during idle periods instead of averaging usage over the entire window.
+- Forecasts now require at least 10 minutes of live readings for each usage window.
+- Updated forecast labels to show whether the quota will last until reset at the current pace.
+
+### Fixed
+
+- Stopped showing outdated forecasts after a reset, the estimated exhaustion time, or more than 45 minutes without a successful reading.
+
 ## v0.14.1 (2026-12-15)
 
 ### Changed

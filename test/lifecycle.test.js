@@ -39,7 +39,9 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const normalizeHistoryEntry = row => row;
     export const hasSameQuotaValues = () => false;
     export const toHistoryEntry = snapshot => snapshot;
-    export const predict = () => ({});
+    export class UsagePredictor {
+        update() { return {}; }
+    }
 
     export const readSettings = () => ({ autoApplyBankedReset: false });
     export const readBankedResetSkipMinutes = () => ({});

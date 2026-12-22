@@ -539,18 +539,18 @@ msgid "Quota exhausted"
 msgstr "Cuota agotada"
 
 #: src/panel/view-model.js:279
-msgid "Pace: safe"
-msgstr "Ritmo: la cuota durará"
+msgid "At this pace: lasts until reset"
+msgstr "A este ritmo: durará hasta el restablecimiento"
 
 #: src/panel/view-model.js:288
 #, javascript-format
-msgid "Pace: runs out ~%s early"
-msgstr "Ritmo: la cuota se agotará ~%s antes"
+msgid "At this pace: runs out ~%s early"
+msgstr "A este ritmo: se agotará ~%s antes"
 
 #: src/panel/view-model.js:291
 #, javascript-format
-msgid "Pace: runs out in ~%s"
-msgstr "Ritmo: la cuota se agotará en ~%s"
+msgid "At this pace: runs out in ~%s"
+msgstr "A este ritmo: se agotará en ~%s"
 
 #: src/panel/view-model.js:325
 #, javascript-format
@@ -772,26 +772,31 @@ msgstr "Acerca de"
 
 #: ⁨standard input⁩:1
 msgid ""
-"Track your Codex usage limits from the panel. See remaining quota, resets "
-"times, usage trends, and estimates of whether your quota will last until it "
-"resets.\n"
+"Monitor your OpenAI Codex usage limits from the GNOME top bar. See your "
+"remaining 5-hour and weekly quota, reset times, and usage trends.\n"
 "\n"
-"Redeem banked resets directly, or enable automatic redemption before expiry "
-"or when remaining quota runs low.\n"
+"See whether your quota is likely to last until the next reset. Get notified "
+"when it runs low or becomes available again.\n"
 "\n"
-"Uses your existing Codex CLI or ChatGPT desktop credentials.\n"
+"Redeem banked resets manually or automatically before they expire or when "
+"your quota runs low.\n"
+"\n"
+"Choose between percentages, progress bars, and circular indicators.\n"
+"\n"
+"Works with your existing Codex CLI or ChatGPT desktop sign-in. API keys are "
+"not supported.\n"
 "\n"
 "*Not affiliated with or endorsed by OpenAI.*"
 msgstr ""
-"Consulta tus límites de uso de Codex desde el panel. Comprueba la cuota "
-"restante, los plazos de restablecimiento, las tendencias de uso y las "
-"estimaciones de si tu cuota durará hasta el próximo restablecimiento.\n"
+"Consulta tus límites de uso de OpenAI Codex en la barra superior de GNOME. Comprueba la cuota restante de 5 horas y la semanal, los plazos de restablecimiento y las tendencias de uso.\n"
 "\n"
-"Canjea restablecimientos acumulados directamente o activa el canje automático "
-"antes de que caduquen o cuando quede poca cuota.\n"
+"Consulta si es probable que tu cuota dure hasta el próximo restablecimiento. Recibe avisos cuando quede poca cuota o vuelva a estar disponible.\n"
 "\n"
-"Usa tus credenciales existentes de Codex CLI o de la aplicación de escritorio "
-"de ChatGPT.\n"
+"Canjea restablecimientos acumulados de forma manual o automática antes de que caduquen o cuando quede poca cuota.\n"
+"\n"
+"Elige entre porcentajes, barras de progreso e indicadores circulares.\n"
+"\n"
+"Usa tu sesión actual de Codex CLI o de la aplicación de escritorio de ChatGPT. No se admiten claves de API.\n"
 "\n"
 "*Sin afiliación ni respaldo de OpenAI.*"
 

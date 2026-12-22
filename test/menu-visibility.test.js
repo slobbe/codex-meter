@@ -488,12 +488,12 @@ test("popup constrains its width independently of pace text and visible content"
     };
     assertFixedWidth();
     for (const prediction of [
-        "Pace: safe",
-        "Pace: runs out ~2h 30m early",
-        "Pace: runs out in ~2d 12h",
+        "At this pace: lasts until reset",
+        "At this pace: runs out ~2h 30m early",
+        "At this pace: runs out in ~2d 12h",
         "Quota exhausted",
         "",
-        "Pace: safe",
+        "At this pace: lasts until reset",
     ]) {
         menu.setUsageItems(
             ["session", "weekly"].map((id) => ({

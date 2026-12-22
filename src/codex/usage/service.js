@@ -7,7 +7,7 @@ import { isCodexError } from "../error.js";
 import { callAsync } from "../../io/async.js";
 import { isCancellationError, isNotFoundError } from "../../io/files.js";
 import { refreshCodexUsage } from "./api.js";
-import { predict } from "./prediction.js";
+import { UsagePredictor } from "./prediction.js";
 import { toHistoryEntry } from "./model.js";
 import {
     appendHistoryRow,
@@ -67,7 +67,9 @@ export class UsageService {
     #previousHistoryDirectory = null;
     #previousSnapshotPath = null;
     #usesDefaultCredentials;
-    #snapshotAccounts = new WeakMap();
+    #snapshots = new WeakMap();
+    #predictor;
+    #predictionAccount = null;
 
     #legacyImport = null;
 
@@ -119,7 +121,7 @@ export class UsageService {
             }
             if (!snapshot) return null;
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-            this.#snapshotAccounts.set(snapshot, credentials);
+            this.#snapshots.set(snapshot, { credentials });
             return snapshot;
         } catch (error) {
             if (isCancellationError(error)) throw error;
@@ -175,7 +177,15 @@ export class UsageService {
             }
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
         }
-        this.#snapshotAccounts.set(snapshot, credentials);
+        if (!hasSameCodexAccount(credentials, this.#predictionAccount)) {
+            this.#predictor = new UsagePredictor();
+            this.#predictionAccount = credentials;
+        }
+        // Observe every successful poll, even when history coalesces idle intervals.
+        this.#snapshots.set(snapshot, {
+            credentials,
+            prediction: this.#predictor.update(snapshot),
+        });
         return snapshot;
     }
 
@@ -413,7 +423,7 @@ export class UsageService {
             (count < MAX_HISTORY_ENTRIES ||
                 compareHistoryTimestamps(row, history.rows[history.first]) >= 0)
         ) {
-            // Keep the start of a plateau for prediction and its end for activity attribution.
+            // Keep the endpoints of a plateau for activity attribution.
             // The grid treats flat intervals longer than one hour as unobserved.
             const hour = 60 * 60 * 1000;
             const pending = history.pendingRow;
@@ -487,15 +497,13 @@ export class UsageService {
         credentials ??= await getCodexCredentials(cancellable, this.credentialsPath);
         const currentSnapshot =
             snapshot ?? (await this.readCachedSnapshot({ cancellable, credentials }));
-        if (
-            !currentSnapshot ||
-            !hasSameCodexAccount(credentials, this.#snapshotAccounts.get(currentSnapshot))
-        ) {
+        const record = this.#snapshots.get(currentSnapshot);
+        if (!hasSameCodexAccount(credentials, record?.credentials)) {
             throw new Error("No snapshot available for the current account");
         }
-        const history = await this.#loadHistory(credentials, cancellable);
         await getCodexCredentials(cancellable, this.credentialsPath, credentials);
-        return predict(history.rows, currentSnapshot, history.first);
+        // Cached snapshots can show exhaustion but must never advance live estimators.
+        return record.prediction ?? new UsagePredictor().update(currentSnapshot);
     }
 }
 

@@ -533,18 +533,18 @@ msgid "Quota exhausted"
 msgstr "Kontingent aufgebraucht"
 
 #: src/panel/view-model.js:279
-msgid "Pace: safe"
-msgstr "Kontingent reicht bei aktuellem Verbrauch"
+msgid "At this pace: lasts until reset"
+msgstr "Bei diesem Verbrauch: reicht bis zum Reset"
 
 #: src/panel/view-model.js:288
 #, javascript-format
-msgid "Pace: runs out ~%s early"
-msgstr "Kontingent reicht bis etwa %s vor dem Reset"
+msgid "At this pace: runs out ~%s early"
+msgstr "Bei diesem Verbrauch: etwa %s vor dem Reset aufgebraucht"
 
 #: src/panel/view-model.js:291
 #, javascript-format
-msgid "Pace: runs out in ~%s"
-msgstr "Kontingent in etwa %s aufgebraucht"
+msgid "At this pace: runs out in ~%s"
+msgstr "Bei diesem Verbrauch: in etwa %s aufgebraucht"
 
 #: src/panel/view-model.js:325
 #, javascript-format
@@ -760,27 +760,31 @@ msgstr "Info"
 
 #: ⁨standard input⁩:1
 msgid ""
-"Track your Codex usage limits from the panel. See remaining quota, resets "
-"times, usage trends, and estimates of whether your quota will last until it "
-"resets.\n"
+"Monitor your OpenAI Codex usage limits from the GNOME top bar. See your "
+"remaining 5-hour and weekly quota, reset times, and usage trends.\n"
 "\n"
-"Redeem banked resets directly, or enable automatic redemption before expiry "
-"or when remaining quota runs low.\n"
+"See whether your quota is likely to last until the next reset. Get notified "
+"when it runs low or becomes available again.\n"
 "\n"
-"Uses your existing Codex CLI or ChatGPT desktop credentials.\n"
+"Redeem banked resets manually or automatically before they expire or when "
+"your quota runs low.\n"
+"\n"
+"Choose between percentages, progress bars, and circular indicators.\n"
+"\n"
+"Works with your existing Codex CLI or ChatGPT desktop sign-in. API keys are "
+"not supported.\n"
 "\n"
 "*Not affiliated with or endorsed by OpenAI.*"
 msgstr ""
-"Behalte deine Codex-Nutzungsgrenzen in der oberen Leiste im Blick. Sieh "
-"dein Restkontingent, die Zeiten der nächsten Resets und den "
-"Nutzungsverlauf. Eine Schätzung zeigt, ob dein Kontingent bis zum nächsten "
-"Reset reicht.\n"
+"Behalte deine OpenAI Codex-Nutzung in der oberen GNOME-Leiste im Blick. Sieh dein verbleibendes 5-Stunden- und Wochenkontingent, die Reset-Zeiten und den Nutzungsverlauf.\n"
 "\n"
-"Löse zusätzliche Resets direkt ein. Oder aktiviere das "
-"automatische Einlösen vor Ablauf oder bei knappem Restkontingent.\n"
+"Prüfe, ob dein Kontingent voraussichtlich bis zum nächsten Reset reicht. Erhalte eine Benachrichtigung, wenn es knapp wird oder wieder verfügbar ist.\n"
 "\n"
-"Verwendet deine vorhandenen Zugangsdaten für Codex CLI oder die ChatGPT-"
-"Desktopanwendung.\n"
+"Löse zusätzliche Resets manuell oder automatisch ein, bevor sie ablaufen oder wenn dein Kontingent knapp wird.\n"
+"\n"
+"Wähle zwischen Prozentangaben, Fortschrittsbalken und Kreisanzeigen.\n"
+"\n"
+"Verwendet deine bestehende Anmeldung bei Codex CLI oder der ChatGPT-Desktopanwendung. API-Schlüssel werden nicht unterstützt.\n"
 "\n"
 "*Nicht mit OpenAI verbunden oder von OpenAI unterstützt.*"
 

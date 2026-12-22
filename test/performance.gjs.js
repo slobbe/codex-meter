@@ -1,6 +1,6 @@
 import GLib from "gi://GLib";
 
-import { predict } from "../src/codex/usage/prediction.js";
+import { UsagePredictor } from "../src/codex/usage/prediction.js";
 import { createActivityGridViewModel } from "../src/panel/activity-grid-model.js";
 
 // Synthetic data only. Run with: gjs -m test/performance.gjs.js
@@ -47,12 +47,15 @@ function measure(label, operation) {
         if (JSON.stringify(result) !== expected) throw new Error(`${label}: unstable output`);
     }
     timings.sort((left, right) => left - right);
-    print(`${label}: ${timings[10].toFixed(3)} ms median (25,000 rows, 21 runs)`);
+    print(`${label}: ${timings[10].toFixed(3)} ms median (21 runs)`);
     print(
         `${label} output: ${GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, expected, -1)}`,
     );
 }
 
-measure("Activity grid", () => createActivityGridViewModel(snapshot, history, now));
-measure("Prediction (unordered)", () => predict(history, snapshot));
-measure("Prediction (ordered)", () => predict(history, snapshot, 0));
+measure("Activity grid (25,000 rows)", () => createActivityGridViewModel(snapshot, history, now));
+measure("Live EWMA (two polls)", () => {
+    const predictor = new UsagePredictor();
+    predictor.update({ ...snapshot, fetchedAt: now - 600 });
+    return predictor.update(snapshot);
+});

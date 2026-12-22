@@ -89,10 +89,10 @@ const panel = createPanelBarViewModel(
     { quotas: { session: { trend: "safe" } } },
 );
 const expectedPace = {
-    en: "Pace: safe",
-    ru: "При текущем темпе квоты хватит",
-    de: "Kontingent reicht bei aktuellem Verbrauch",
-    es: "Ritmo: la cuota durará",
+    en: "At this pace: lasts until reset",
+    ru: "При таком темпе хватит до сброса",
+    de: "Bei diesem Verbrauch: reicht bis zum Reset",
+    es: "A este ritmo: durará hasta el restablecimiento",
 }[language];
 equal(panel.accessibleDescription, `${expected[5]}: ${expected[2]}. ${expectedPace}`);
 if (language === "de") {

@@ -26,6 +26,12 @@ Codex Meter is a GNOME Shell extension for Linux that tracks your OpenAI Codex u
 - **Banked resets:** Redeem resets manually or automatically before they expire or when quota runs low.
 - **Customizable panel indicators:** Choose percentages, progress bars, or circular indicators.
 
+### How forecasts work
+
+Each usage window needs at least 10 minutes of live readings. Codex Meter divides the change in usage by the time between successful readings. It smooths these rates with an exponentially weighted moving average (EWMA) with a 15-minute half-life. Unchanged readings slow the estimated rate. Failed requests do not count as idle time.
+
+The forecast assumes the recent rate continues. It compares the time needed to use the remaining quota with the next reset. Whole-percentage readings can hide small changes, so estimates can shift when usage ticks up. Forecasts start over when the extension restarts, the account or window changes, usage decreases, or more than 45 minutes pass between readings.
+
 ## Requirements
 
 - GNOME Shell 45–51.

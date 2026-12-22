@@ -507,6 +507,19 @@ try {
             Date.now = () => start + minute * 60_000;
             await idle.refresh();
         }
+        Date.now = () => start + 100 * 60_000;
+        afterSend = () => {
+            throw new Error("synthetic network failure");
+        };
+        let failed = false;
+        try {
+            await idle.refresh();
+        } catch {
+            failed = true;
+        } finally {
+            afterSend = null;
+        }
+        assertEqual(failed, true, "intermediate request fails");
         Date.now = () => start + 110 * 60_000;
         usedPercent = 10;
         const increased = await idle.refresh();
@@ -524,14 +537,31 @@ try {
             new Date(start + 90 * 60_000).toISOString(),
             "last flat sample precedes the increase",
         );
+        const ewmaPrediction = (await idle.predict(increased)).quotas.weekly;
+        const rate = (1 - 2 ** (-20 / 15)) * (usedPercent / (20 * 60));
+        assertEqual(ewmaPrediction.trend, "unsafe", "recent usage exhausts the weekly quota");
         assertEqual(
-            (await idle.predict(increased)).quotas.weekly.estimatedLimitAt,
-            start / 1000 + 110 * 60 * (100 / usedPercent),
-            "prediction keeps the original baseline",
+            ewmaPrediction.estimatedLimitAt,
+            increased.fetchedAt + (100 - usedPercent) / rate,
+            "measure from the last successful idle poll, not the failed request",
         );
+        assertEqual(
+            (await reopened.predict(null)).quotas.weekly.trend,
+            "unknown",
+            "cached readings alone cannot establish a pace",
+        );
+        await writeCredentials(authPath, "account-b");
+        Date.now = () => start + 120 * 60_000;
+        const otherAccount = await idle.refresh();
+        assertEqual(
+            (await idle.predict(otherAccount)).quotas.weekly.trend,
+            "unknown",
+            "another account cannot inherit the rate even with the same window and usage",
+        );
+        await writeCredentials(authPath, "account-a");
         weeklyReset = null;
         Date.now = now;
-        print("ok - unchanged observations bound activity without moving the prediction baseline");
+        print("ok - unchanged observations bound activity and update the live usage rate");
 
         // Seed a full file to exercise rollover without issuing thousands of requests.
         const day = 86_400_000;

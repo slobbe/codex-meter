@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { predict } from "../src/codex/usage/prediction.js";
-
+import { UsagePredictor } from "../src/codex/usage/prediction.js";
 import {
     createMenuViewModel,
     createPanelBarViewModel,
@@ -118,10 +117,10 @@ test("panel describes each quota in display order and reports missing values as 
 test("panel describes quota pace only when bars show it", () => {
     const snapshot = { quotas: [sessionQuota] };
     for (const [quotaPrediction, pace] of [
-        [{ trend: "safe" }, "Pace: safe"],
+        [{ trend: "safe" }, "At this pace: lasts until reset"],
         [
             { trend: "unsafe", estimatedLimitAt: sessionQuota.resetAt - 3600 },
-            "Pace: runs out ~1h early",
+            "At this pace: runs out ~1h early",
         ],
         [{ trend: "limit reached" }, "Quota exhausted"],
     ]) {
@@ -143,7 +142,7 @@ test("panel describes quota pace only when bars show it", () => {
 });
 
 test("panel and popup bar colors follow each quota's pace rather than its usage percentage", () => {
-    const fetchedAt = 1_700_000_000;
+    const fetchedAt = Math.floor(Date.now() / 1000);
     const quotas = [
         { id: "fast", usedPercent: 20, resetAfterSeconds: 16_200 },
         { id: "slow", usedPercent: 90, resetAfterSeconds: 900 },
@@ -156,7 +155,15 @@ test("panel and popup bar colors follow each quota's pace rather than its usage 
     }));
     quotas.push({ id: "unknown", usedPercent: 90 });
     const snapshot = { fetchedAt, quotas };
-    const prediction = predict([], snapshot);
+    const predictor = new UsagePredictor();
+    predictor.update({
+        fetchedAt: fetchedAt - 600,
+        quotas: quotas.map((quota) => ({
+            ...quota,
+            usedPercent: quota.id === "fast" ? 10 : quota.usedPercent,
+        })),
+    });
+    const prediction = predictor.update(snapshot);
     const expectedColors = {
         fast: "cx-color-warning",
         slow: "cx-color-safe",
@@ -409,7 +416,7 @@ test("sorts cached snapshots without mutation and keeps missing or invalid durat
             menu.usageItems.map((row) => row.id),
             expected.map((quota) => quota.id),
         );
-        assert.equal(menu.usageItems[0].prediction, "Pace: safe");
+        assert.equal(menu.usageItems[0].prediction, "At this pace: lasts until reset");
         assert.equal(menu.usageItems[1].prediction, "Quota exhausted");
         assert.equal(menu.usageItems[0].predictionStyle, "safe");
         assert.equal(menu.usageItems[1].predictionStyle, "exhausted");
@@ -454,7 +461,7 @@ test("keeps predictions keyed by quota id across reordered collections without m
                 ["weekly", "exhausted"],
             ],
         );
-        assert.equal(menu.usageItems[0].prediction, "Pace: safe");
+        assert.equal(menu.usageItems[0].prediction, "At this pace: lasts until reset");
         assert.equal(menu.usageItems[2].prediction, "Quota exhausted");
         assert.deepEqual(snapshot, originalSnapshot);
         assert.deepEqual(prediction, originalPrediction);
@@ -622,7 +629,7 @@ test("formats reached limits explicitly", () => {
 test("formats safe limits actionably", () => {
     assert.equal(
         formatLimitPrediction({ trend: "safe", estimatedLimitAt: null }, sessionQuota),
-        "Pace: safe",
+        "At this pace: lasts until reset",
     );
 });
 
@@ -639,22 +646,23 @@ test("formats unsafe predictions relative to reset", () => {
             { trend: "unsafe", estimatedLimitAt: sessionQuota.resetAt - 7_200 },
             sessionQuota,
         ),
-        "Pace: runs out ~2h early",
+        "At this pace: runs out ~2h early",
     );
 });
 
 test("formats unsafe predictions without a reset relative to now", (t) => {
     t.mock.method(Date, "now", () => 1_700_000_000_000);
     for (const [estimatedLimitAt, expected] of [
-        [1_700_009_000, "Pace: runs out in ~2h 30m"],
-        [1_700_007_200, "Pace: runs out in ~2h"],
-        [1_700_086_460, "Pace: runs out in ~1d"],
+        [1_700_009_000, "At this pace: runs out in ~2h 30m"],
+        [1_700_007_200, "At this pace: runs out in ~2h"],
+        [1_700_086_460, "At this pace: runs out in ~1d"],
     ]) {
         assert.equal(formatLimitPrediction({ trend: "unsafe", estimatedLimitAt }, {}), expected);
     }
 });
 
-test("shows a single weekly quota without placeholder rows or bars", () => {
+test("shows a single weekly quota without placeholder rows or bars", (t) => {
+    t.mock.method(Date, "now", () => 1_700_000_000_000);
     const settings = {
         percentDisplayMode: "used",
         topPanelDisplayMode: "label",
@@ -684,7 +692,7 @@ test("shows a single weekly quota without placeholder rows or bars", () => {
     assert.equal(menu.usageItems[0].id, "weekly");
     assert.equal(menu.usageItems[0].visible, true);
     assert.equal(menu.usageItems[0].title, "Weekly");
-    assert.equal(menu.usageItems[0].prediction, "Pace: safe");
+    assert.equal(menu.usageItems[0].prediction, "At this pace: lasts until reset");
     assert.deepEqual(panel.bars, [
         {
             id: "weekly",
@@ -737,7 +745,7 @@ test("preserves complete menu rows for session only, week only, both, and neithe
                     visible: true,
                     title: isSession ? "5 hours" : "Weekly",
                     value: `${left ? 100 - percent : percent}%`,
-                    prediction: isSession ? "Pace: safe" : "Quota exhausted",
+                    prediction: isSession ? "At this pace: lasts until reset" : "Quota exhausted",
                     reset: isSession ? "resets in 4h" : "resets in 1d 18h",
                     percentValue: percent,
                     displayPercentValue: left ? 100 - percent : percent,
@@ -793,8 +801,8 @@ test("preserves unsafe prediction durations and reset overrides for each row", (
         },
     );
 
-    assert.equal(menu.usageItems[0].prediction, "Pace: runs out ~2h 1m early");
-    assert.equal(menu.usageItems[1].prediction, "Pace: runs out ~2d 2h early");
+    assert.equal(menu.usageItems[0].prediction, "At this pace: runs out ~2h 1m early");
+    assert.equal(menu.usageItems[1].prediction, "At this pace: runs out ~2d 2h early");
     assert.equal(menu.usageItems[0].predictionStyle, "warning");
     assert.equal(menu.usageItems[1].predictionStyle, "warning");
     assert.equal(menu.usageItems[0].reset, "Session reset override");
@@ -824,6 +832,7 @@ test("keeps cached data visible with refresh failure status", () => {
     assert.equal(viewModel.statusTitle, "Showing cached data");
     assert.equal(viewModel.statusMessage, "Refresh failed: Network unavailable");
     assert.equal(viewModel.usageItems[0].value, "40%");
+    assert.equal(viewModel.usageItems[0].prediction, "");
 });
 
 test("advances the elapsed marker between quota refreshes", (t) => {
