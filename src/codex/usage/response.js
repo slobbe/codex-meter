@@ -78,9 +78,11 @@ function toUsageQuotas(api) {
     return sortUsageQuotas(
         windows.map(([name, window]) => {
             const quota = toUsageQuota(window, api.rate_limit.limit_reached);
-            // Colliding durations need field-based IDs, never insertion-order suffixes.
+            // Notifications follow the API field across duration collisions, only on live data.
+            const notificationId = `${quota.id}-${name}`;
+            Object.defineProperty(quota, "notificationId", { value: notificationId });
             if (durationCounts.get(window.limit_window_seconds) > 1) {
-                quota.id = `${quota.id}-${name}`;
+                quota.id = notificationId;
             }
             return quota;
         }),

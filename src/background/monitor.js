@@ -46,14 +46,12 @@ function notificationAccountIdentity(credentials) {
     )}`;
 }
 
-function queueUsageAlert(notify, state, level, message, onShown) {
+function queueUsageAlert(notify, state, level, message) {
     // A reservation prevents duplicate banners while Shell queues the first one.
     const pending = Symbol(level);
     state[level] = pending;
     const settle = (shown) => {
-        if (state[level] !== pending) return;
-        state[level] = shown;
-        if (shown) onShown?.();
+        if (state[level] === pending) state[level] = shown;
     };
     try {
         notify(message, settle);
@@ -219,7 +217,7 @@ export class CodexMonitor {
         // Discarded observations must not leave old reset eligibility on this path.
         for (const { snapshot } of this._deferredUsageResets) {
             for (const quota of snapshot.quotas) {
-                const state = this._usageNotificationStates.get(quota.id);
+                const state = this._usageNotificationStates.get(quota.notificationId ?? quota.id);
                 if (state) state.observedExhausted = false;
             }
         }
@@ -1099,7 +1097,7 @@ export class CodexMonitor {
             accountExhausted && !activeQuotas.some((quota) => quota.usedPercent >= 100);
         const states = this._usageNotificationStates;
         if (accountExhausted && !states.has(ACCOUNT_EXHAUSTION)) {
-            states.set(ACCOUNT_EXHAUSTION, { exhausted: false });
+            states.set(ACCOUNT_EXHAUSTION, { exhausted: false, windows: new Set() });
         } else if (!accountExhausted) {
             states.delete(ACCOUNT_EXHAUSTION);
         }
@@ -1108,7 +1106,8 @@ export class CodexMonitor {
         for (const quota of activeQuotas) {
             const remaining = Math.max(0, 100 - quota.usedPercent);
             const exhausted = remaining === 0;
-            let state = states.get(quota.id);
+            const id = quota.notificationId ?? quota.id;
+            let state = states.get(id);
 
             // Ignore one-second API deadline jitter when identifying a new cycle.
             if (
@@ -1128,19 +1127,12 @@ export class CodexMonitor {
                     observedResetAt: state?.observedResetAt,
                     resetAlert: state?.resetAlert,
                 };
-                states.set(quota.id, state);
+                states.set(id, state);
             }
             state.usedPercent = quota.usedPercent;
 
             if (exhausted) {
-                // A displayed window alert also explains this account-wide episode.
-                const markAccountExplained = () => {
-                    if (accountState && states.get(quota.id) === state)
-                        accountState.exhausted = true;
-                };
-                if (state.exhausted === true) {
-                    markAccountExplained();
-                } else if (!state.exhausted) {
+                if (!state.exhausted) {
                     queueUsageAlert(
                         this._notify,
                         state,
@@ -1149,9 +1141,9 @@ export class CodexMonitor {
                             _("%s usage window exhausted."),
                             getDistinctUsageQuotaLabel(quota, snapshot.quotas),
                         ),
-                        markAccountExplained,
                     );
                 }
+                accountState?.windows.add(state);
             } else if (
                 !needsAccountAlert &&
                 !state.warned &&
@@ -1169,7 +1161,12 @@ export class CodexMonitor {
                 );
             }
         }
-        if (needsAccountAlert && !accountState.exhausted) {
+        // A queued alert can outlive its window. Only fall back if every delivery failed.
+        for (const window of accountState?.windows ?? []) {
+            if (window.exhausted === true) accountState.exhausted = true;
+            if (typeof window.exhausted === "boolean") accountState.windows.delete(window);
+        }
+        if (needsAccountAlert && !accountState.exhausted && !accountState.windows.size) {
             queueUsageAlert(
                 this._notify,
                 accountState,
@@ -1190,7 +1187,7 @@ export class CodexMonitor {
         const now = Date.now() / 1000;
         for (const quota of snapshot.quotas) {
             if ((quota.resetAt ?? Infinity) <= observedAt) continue;
-            const state = this._usageNotificationStates.get(quota.id);
+            const state = this._usageNotificationStates.get(quota.notificationId ?? quota.id);
             if (!state) continue;
             const exhausted = quota.usedPercent >= 100;
             if (exhausted) {

@@ -17,6 +17,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Retried automatic redemption when a manual confirmation blocked the expiry check.
 - Refreshed usage after a banked reset completed while switching credentials files for the same account.
 - Prevented delayed usage responses from triggering outdated quota alerts after a banked reset.
+- Prevented duplicate account alerts while a window exhaustion alert is queued.
+- Preserved quota alerts and reset tracking when another window with the same duration appears or disappears.
 - Hid stale forecasts after a reset, predicted exhaustion, or a long gap between readings.
 
 ## v0.14.1 (2026-12-15)

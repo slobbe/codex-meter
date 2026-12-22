@@ -437,6 +437,89 @@ test("identified windows take precedence and prevent a later fallback for the sa
     assert.deepEqual(notifications, ["5 hours usage window exhausted."]);
 });
 
+function sessionSnapshot(primary, secondary, resetAt = 2_000, limitReached = false) {
+    const window = (used_percent) => ({
+        used_percent,
+        limit_window_seconds: 18_000,
+        reset_at: resetAt,
+        reset_after_seconds: resetAt - Date.now() / 1000,
+    });
+    return toUsageSnapshot({
+        plan_type: "plus",
+        rate_limit: {
+            limit_reached: limitReached,
+            primary_window: window(primary),
+            secondary_window: secondary == null ? null : window(secondary),
+        },
+    });
+}
+
+for (const shown of [false, true]) {
+    test(`account fallback waits for all pending windows (last shown: ${shown})`, (t) => {
+        let now = 1_000;
+        t.mock.method(Date, "now", () => now * 1000);
+        const deliveries = [];
+        const { monitor, notifications } = fixture((_, settle) => deliveries.push(settle));
+        enableNotifications(monitor);
+        const refresh = () => monitor._notifyUsage(sessionSnapshot(100, 100, 2_000, true));
+        refresh();
+        assert.equal(deliveries.length, 2);
+        now = 2_001;
+        refresh();
+        assert.equal(deliveries.length, 2);
+        deliveries[0](false);
+        refresh();
+        assert.equal(deliveries.length, 2);
+        deliveries[1](shown);
+        refresh();
+        refresh();
+        assert.deepEqual(
+            notifications.slice(2),
+            shown ? [] : ["Codex account usage limit reached."],
+        );
+    });
+}
+
+test("a pending window only suppresses fallback for the same account episode", (t) => {
+    let now = 1_000;
+    t.mock.method(Date, "now", () => now * 1000);
+    const { monitor, notifications } = fixture(() => {});
+    enableNotifications(monitor);
+    monitor._notifyUsage(accountLimitSnapshot(true, 100, 50, 2_000));
+    now = 2_001;
+    monitor._notifyUsage(accountLimitSnapshot(true, 100, 50, 2_000));
+    assert.deepEqual(notifications, ["5 hours usage window exhausted."]);
+    monitor._notifyUsage(accountLimitSnapshot(false, 100, 50, 2_000));
+    monitor._notifyUsage(accountLimitSnapshot(true, 100, 50, 2_000));
+    assert.equal(notifications[1], "Codex account usage limit reached.");
+});
+
+test("same-duration windows keep independent alerts across splits and merges", (t) => {
+    t.mock.method(Date, "now", () => 1_000_000);
+    const { monitor, notifications } = fixture();
+    enableNotifications(monitor);
+    monitor._notifyUsage(sessionSnapshot(95));
+    monitor._notifyUsage(sessionSnapshot(95, 95));
+    assert.equal(notifications.length, 2);
+    monitor._notifyUsage(sessionSnapshot(100, 100));
+    monitor._notifyUsage(sessionSnapshot(100));
+    assert.equal(notifications.length, 4);
+});
+
+for (const split of [true, false]) {
+    test(`scheduled reset follows the primary through a ${split ? "split" : "merge"}`, (t) => {
+        let now = 1_000;
+        t.mock.method(Date, "now", () => now * 1000);
+        const { monitor, notifications } = fixture();
+        enableNotifications(monitor);
+        monitor._notifyUsage(sessionSnapshot(100, split ? null : 50));
+        now = 2_001;
+        monitor._notifyUsage(sessionSnapshot(0, split ? 50 : null, 4_000));
+        assert.equal(notifications.length, 2);
+        assert.match(notifications[1], /usage window reset\.$/);
+    });
+}
+
 test("notifications track windows independently and ignore expired windows", () => {
     const { monitor, notifications } = fixture();
     enableNotifications(monitor);

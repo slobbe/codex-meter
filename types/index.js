@@ -16,6 +16,7 @@
  *
  * @typedef {object} UsageQuota
  * @property {string} id
+ * @property {string} [notificationId] Stable duration and API field key for live alerts only.
  * @property {string} label
  * @property {"hour" | "week" | "unknown"} [type]
  * @property {number} usedPercent
