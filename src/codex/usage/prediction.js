@@ -38,6 +38,14 @@ export class UsagePredictor {
     /** @type {Map<string, WindowState>} */
     #windows = new Map();
 
+    /** @param {UsageQuota[]} quotas */
+    static shortestGapSeconds(quotas) {
+        let shortest = Infinity;
+        for (const quota of quotas)
+            shortest = Math.min(shortest, maxGapSeconds(quota.limitWindowSeconds ?? 0));
+        return shortest;
+    }
+
     /**
      * Replay only the connected tail of the account's chronological history.
      * The caller supplies the current reading separately, even if it is already on disk.

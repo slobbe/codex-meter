@@ -416,14 +416,14 @@ export class UsageService {
         const persist = async () => {
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
             if (this.#history !== history) return;
-            await this.#persistHistoryRow(history, row, cancellable);
+            await this.#persistHistoryRow(history, row, snapshot.quotas, cancellable);
         };
         if (history.path) await this.#historyAccess.run(history.path, persist);
         else await persist();
         return history;
     }
 
-    async #persistHistoryRow(history, row, cancellable) {
+    async #persistHistoryRow(history, row, quotas, cancellable) {
         const count = history.rows.length - history.first;
         const lastRow = count ? history.rows.at(-1) : null;
         const allExpired = !count && history.discarded > 0;
@@ -435,22 +435,23 @@ export class UsageService {
             (count < MAX_HISTORY_ENTRIES ||
                 compareHistoryTimestamps(row, history.rows[history.first]) >= 0)
         ) {
-            // Keep the endpoints of a plateau for activity attribution.
-            // The grid treats flat intervals longer than one hour as unobserved.
-            const hour = 60 * 60 * 1000;
             const pending = history.pendingRow;
             const unchanged = lastRow && hasSameQuotaValues(lastRow, row);
+            // Keep flat intervals connected for both the hourly grid and every forecast.
+            const checkpointMs = unchanged
+                ? Math.min(60 * 60, UsagePredictor.shortestGapSeconds(quotas)) * 1000
+                : 0;
             if (
                 pending &&
                 Date.parse(pending.timestamp) >= minTimestamp &&
                 compareHistoryTimestamps(row, pending) > 0 &&
-                (!unchanged || compareHistoryTimestamps(row, lastRow) > hour)
+                (!unchanged || compareHistoryTimestamps(row, lastRow) > checkpointMs)
             ) {
                 append.push(pending);
                 history.pendingRow = null;
             }
             const anchor = append.at(-1) ?? lastRow;
-            if (!unchanged || compareHistoryTimestamps(row, anchor) >= hour) {
+            if (!unchanged || compareHistoryTimestamps(row, anchor) >= checkpointMs) {
                 append.push(row);
                 history.pendingRow = null;
             } else if (compareHistoryTimestamps(row, history.pendingRow ?? anchor) > 0) {

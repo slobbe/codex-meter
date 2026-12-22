@@ -223,7 +223,8 @@ try {
     const finishOpen = Gio.File.prototype.read_finish;
     const replace = Gio.File.prototype.replace_contents_async;
     let usedPercent = 10;
-    let weeklyReset = null;
+    let windowReset = null;
+    let windowSeconds = 18_000;
     let planType = "account-a-plan";
     let afterSend = null;
     const now = Date.now;
@@ -237,9 +238,9 @@ try {
                     limit_reached: false,
                     primary_window: {
                         used_percent: usedPercent,
-                        limit_window_seconds: weeklyReset ? 604_800 : 18_000,
-                        reset_after_seconds: weeklyReset ? weeklyReset - Date.now() / 1000 : 9_000,
-                        reset_at: weeklyReset ?? Math.floor(Date.now() / 1000) + 9_000,
+                        limit_window_seconds: windowSeconds,
+                        reset_after_seconds: windowReset ? windowReset - Date.now() / 1000 : 9_000,
+                        reset_at: windowReset ?? Math.floor(Date.now() / 1000) + 9_000,
                     },
                 },
             });
@@ -499,7 +500,30 @@ try {
         await writeCredentials(authPath, "account-a");
         const { createActivityGridViewModel } = await import("../src/panel/activity-grid-model.js");
         const start = new Date(now()).setHours(5, 10, 0, 0);
-        weeklyReset = start / 1000 + 604_800;
+        windowReset = start / 1000 + windowSeconds;
+        await rewriteHistory([], historyPath);
+        const flat = new UsageService(authPath);
+        usedPercent = 10;
+        const poll = async (minute) => {
+            Date.now = () => start + minute * 60_000;
+            await flat.refresh();
+        };
+        const restoredTrend = async () => {
+            const prediction = await new UsageService(authPath).predict(null);
+            return prediction.quotas.session.trend;
+        };
+        for (let minute = 0; minute <= 60; minute += 5) await poll(minute);
+        assertEqual(await restoredTrend(), "safe", "five-minute polls restore across an hour");
+        assertEqual((await collectHistory(flat)).length, 2, "flat polls still coalesce");
+        await poll(80);
+        await poll(100);
+        assertEqual(await restoredTrend(), "safe", "irregular polls retain the last flat sample");
+        await poll(150);
+        assertEqual(await restoredTrend(), "unknown", "a real 50-minute gap breaks the forecast");
+        print("ok - five-hour forecasts restore across coalesced polls but not real gaps");
+
+        windowSeconds = 604_800;
+        windowReset = start / 1000 + windowSeconds;
         await rewriteHistory([], historyPath);
         const idle = new UsageService(authPath);
         usedPercent = 0;
@@ -578,7 +602,8 @@ try {
             "another account cannot inherit the rate even with the same window and usage",
         );
         await writeCredentials(authPath, "account-a");
-        weeklyReset = null;
+        windowReset = null;
+        windowSeconds = 18_000;
         Date.now = now;
         print("ok - unchanged observations bound activity and update the live usage rate");
 
