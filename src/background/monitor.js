@@ -926,8 +926,8 @@ export class CodexMonitor {
             cancellable?.set_error_if_cancelled();
             if (!hasSameCodexAccount(credentials, this._accountCredentials)) return;
             if (recheck) recheck.usageFresh = true;
-            // A pre-redemption result must not restore old exhaustion observations.
-            this._notifyUsage(snapshot, resetGeneration === this._usageResetGeneration);
+            // Pre-redemption results must not send alerts or change their tracking state.
+            if (resetGeneration === this._usageResetGeneration) this._notifyUsage(snapshot);
             return snapshot;
         } catch (error) {
             if (
@@ -1055,7 +1055,7 @@ export class CodexMonitor {
         }
     }
 
-    _notifyUsage(snapshot, trackResets = true) {
+    _notifyUsage(snapshot) {
         if (!this._usageNotifications || this._lifecycleCancellable.is_cancelled()) return;
         const now = Date.now() / 1000;
         const activeQuotas = snapshot.quotas.filter((quota) => (quota.resetAt ?? Infinity) > now);
@@ -1143,13 +1143,11 @@ export class CodexMonitor {
                 _("Codex account usage limit reached."),
             );
         }
-        if (trackResets) {
-            if (this._redeemingBankedReset) {
-                // Preserve order and observation times if redemption later fails.
-                this._deferredUsageResets.push({ snapshot, observedAt: now });
-            } else {
-                this._notifyUsageResets(snapshot, now);
-            }
+        if (this._redeemingBankedReset) {
+            // Preserve order and observation times if redemption later fails.
+            this._deferredUsageResets.push({ snapshot, observedAt: now });
+        } else {
+            this._notifyUsageResets(snapshot, now);
         }
     }
 

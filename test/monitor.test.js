@@ -860,8 +860,12 @@ for (const succeeds of [false, true]) {
 }
 
 for (const automatic of [false, true]) {
-    for (const startsDuringRedemption of [false, true]) {
-        test(`${automatic ? "automatic" : "manual"} redemption excludes stale exhaustion (refresh starts during redemption: ${startsDuringRedemption})`, async (t) => {
+    for (const [startsDuringRedemption, accountLimit] of [
+        [false, false],
+        [true, false],
+        [false, true],
+    ]) {
+        test(`${automatic ? "automatic" : "manual"} redemption ignores stale ${accountLimit ? "account" : "window"} alerts (refresh starts during redemption: ${startsDuringRedemption})`, async (t) => {
             let now = 1_000;
             t.mock.method(Date, "now", () => now * 1000);
             const redeemed = deferred();
@@ -878,7 +882,8 @@ for (const automatic of [false, true]) {
                     notificationQuota(100, { id: "weekly", label: "Weekly", resetAt: 2_000 }),
                 ],
             };
-            monitor._notifyUsage(exhausted);
+            // Weekly exhaustion has not yet been reported.
+            monitor._notifyUsage({ quotas: [exhausted.quotas[0]] });
             const oldResponse = deferred();
             const freshResponse = deferred();
             let calls = 0;
@@ -903,28 +908,35 @@ for (const automatic of [false, true]) {
             if (startsDuringRedemption) refreshing = monitor.refreshUsage();
             await redeemed.promise;
             now = 1_500;
+            const delivered = [...notifications];
+            const states = structuredClone(monitor._usageNotificationStates);
+            const low = notificationQuota(91, { id: "other", label: "Other", resetAt: 4_000 });
             oldResponse.resolve({
-                quotas: [
-                    ...exhausted.quotas,
-                    notificationQuota(91, { id: "other", label: "Other", resetAt: 4_000 }),
-                ],
+                quotas: accountLimit
+                    ? [notificationQuota(50, { limitReached: true })]
+                    : [...exhausted.quotas, low],
             });
             await refreshing;
-            assert.ok(notifications.includes("Other usage window is running low: 9% left."));
+            assert.deepEqual(notifications, delivered);
+            assert.deepEqual(monitor._usageNotificationStates, states);
+            assert.deepEqual(monitor._deferredUsageResets, []);
             now = 2_001;
             freshResponse.resolve({
-                quotas: exhausted.quotas.map((quota) => ({
-                    ...quota,
-                    usedPercent: 0,
-                    resetAt: 4_000,
-                })),
+                quotas: [
+                    ...exhausted.quotas.map((quota) => ({
+                        ...quota,
+                        usedPercent: 0,
+                        resetAt: 4_000,
+                    })),
+                    low,
+                ],
             });
             await redeeming;
             assert.equal(calls, 2, "redemption waits for old usage, then fetches fresh usage");
-            assert.equal(
-                notifications.some((message) => message.endsWith(" reset.")),
-                false,
-            );
+            assert.deepEqual(notifications, [
+                ...delivered,
+                "Other usage window is running low: 9% left.",
+            ]);
             // A later independent exhaustion can still arm the next scheduled reset.
             monitor._notifyUsage({ quotas: [notificationQuota(100, { resetAt: 4_000 })] });
             now = 4_001;
