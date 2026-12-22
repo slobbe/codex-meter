@@ -238,7 +238,7 @@ msgstr "Uso"
 
 #: src/codex/usage/model.js:29
 msgid "Weekly"
-msgstr "Semanal"
+msgstr "1 semana"
 
 #: src/codex/usage/model.js:31
 #, javascript-format
@@ -249,7 +249,7 @@ msgstr[1] "%d semanas"
 
 #: src/codex/usage/model.js:40
 msgid "Hourly"
-msgstr "Por hora"
+msgstr "1 hora"
 
 #: src/codex/usage/model.js:42
 #, javascript-format
