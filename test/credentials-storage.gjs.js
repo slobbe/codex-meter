@@ -1,6 +1,7 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Soup from "gi://Soup";
+import { assertRejects } from "./assertions.gjs.js";
 
 const directory = GLib.dir_make_tmp("codex-meter-credentials-storage-XXXXXX");
 // GJS may cache GLib's user directories before this module starts.
@@ -67,7 +68,7 @@ try {
     const { UsageService } = await import("../src/codex/usage/service.js");
     const { CodexMonitor } = await import("../src/background/monitor.js");
     const { writeSnapshot } = await import("../src/codex/usage/snapshot.js");
-    const { appendHistoryRow, MAX_HISTORY_ENTRIES, rewriteHistory } =
+    const { appendHistoryRow, HISTORY_PATH, MAX_HISTORY_ENTRIES, rewriteHistory } =
         await import("../src/codex/usage/history.js");
     const { DEFAULT_CREDENTIALS_PATH } = await import("../src/preferences/settings.js");
     const { resolveCredentialsPath, getCodexCredentials } =
@@ -75,17 +76,11 @@ try {
     const { readFile, writeFile, writeJsonFile } = await import("../src/io/files.js");
 
     async function assertCredentialsError(path, problem, privateContent = "private-token") {
-        let caught;
-        try {
-            await getCodexCredentials(null, path);
-        } catch (error) {
-            caught = error;
-        }
-        assertEqual(caught?.kind, "missing-auth", "invalid credentials error kind");
-        assertEqual(
-            caught.message,
-            `${problem} Select a valid Codex credentials file in Preferences or sign in again.`,
-            "actionable credentials error",
+        const expected = `${problem} Select a valid Codex credentials file in Preferences or sign in again.`;
+        const caught = await assertRejects(
+            () => getCodexCredentials(null, path),
+            (error) => error?.kind === "missing-auth" && error.message === expected,
+            "invalid credentials produce an actionable error",
         );
         for (const text of [caught.message, caught.technicalMessage, String(caught)]) {
             assertEqual(text.includes(privateContent), false, "error must not expose credentials");
@@ -124,16 +119,12 @@ try {
     );
     for (const text of [padded + " ", "x".repeat(limit + 1)]) {
         await writeFile(authPath, text);
-        let caught;
-        try {
-            await getCodexCredentials(null, authPath);
-        } catch (error) {
-            caught = error;
-        }
-        assertEqual(caught?.kind, "missing-auth", "oversized credentials error kind");
-        assertEqual(
-            caught?.message,
-            "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again.",
+        await assertRejects(
+            () => getCodexCredentials(null, authPath),
+            (error) =>
+                error?.kind === "missing-auth" &&
+                error.message ===
+                    "Codex credentials file exceeds the 1 MiB limit. Select a smaller credentials file in Preferences or sign in again.",
             "size validation precedes JSON parsing",
         );
         assertEqual(
@@ -170,6 +161,10 @@ try {
             "private-token other",
             "private-token\tother",
             "private-token\nother",
+            "private-token\u0000other",
+            "private-token\u001f",
+            "private-token\u007fother",
+            "private-token\u0085other",
         ].map((access_token) => ({ tokens: { access_token } })),
     ]) {
         await writeJsonFile(authPath, data);
@@ -271,6 +266,21 @@ try {
         assertEqual(await service.readCachedSnapshot(), null, "unscoped snapshot is not trusted");
         assertEqual((await collectHistory(service)).length, 0, "unscoped history is not adopted");
 
+        for (const limitWindowSeconds of [0, -1, null, undefined, 1]) {
+            await writeSnapshot(
+                { ...legacy, quotas: [{ ...legacy.quotas[0], limitWindowSeconds }] },
+                null,
+                service.snapshotPath,
+                accountA.accountFingerprint,
+            );
+            const cached = await new UsageService(authPath).readStoredSnapshot();
+            assertEqual(
+                cached?.planType ?? null,
+                limitWindowSeconds === 0 || limitWindowSeconds === -1 ? null : "legacy",
+                "cached quota duration must be positive when present",
+            );
+        }
+
         const snapshotA = await service.refresh();
         const alternateAuthPath = `${directory}/./custom-auth.json`;
         const reloaded = new UsageService(alternateAuthPath);
@@ -338,13 +348,13 @@ try {
             0,
             "replacement account cannot see old history",
         );
-        let predictionError;
-        try {
-            await service.predict(snapshotA);
-        } catch (error) {
-            predictionError = error;
-        }
-        assertEqual(Boolean(predictionError), true, "prediction cannot combine accounts");
+        await assertRejects(
+            () => service.predict(snapshotA),
+            (error) =>
+                error instanceof Error &&
+                error.message === "No snapshot available for the current account",
+            "prediction cannot combine accounts",
+        );
         usedPercent = 20;
         planType = "account-b-plan";
         await service.refresh();
@@ -371,19 +381,15 @@ try {
             "returning to the first account restores its history",
         );
         afterSend = () => writeCredentials(authPath, "account-b");
-        let refreshError;
         try {
-            await service.refresh();
-        } catch (error) {
-            refreshError = error;
+            await assertRejects(
+                () => service.refresh(),
+                (error) => error?.kind === "credentials-changed",
+                "credential change aborts the usage refresh",
+            );
         } finally {
             afterSend = null;
         }
-        assertEqual(
-            refreshError?.kind,
-            "credentials-changed",
-            "credential change aborts the usage refresh",
-        );
         assertEqual(
             await readFile(historyPath),
             historyA,
@@ -400,19 +406,15 @@ try {
             if (this.get_path() === historyPath) await writeCredentials(authPath, "account-b");
             open.apply(this, args);
         };
-        refreshError = null;
         try {
-            await new UsageService(authPath).refresh();
-        } catch (error) {
-            refreshError = error;
+            await assertRejects(
+                () => new UsageService(authPath).refresh(),
+                (error) => error?.kind === "credentials-changed",
+                "switch during history load aborts append",
+            );
         } finally {
             Gio.File.prototype.read_async = open;
         }
-        assertEqual(
-            refreshError?.kind,
-            "credentials-changed",
-            "switch during history load aborts append",
-        );
         assertEqual(
             await readFile(historyPath),
             historyA,
@@ -535,15 +537,17 @@ try {
         afterSend = () => {
             throw new Error("synthetic network failure");
         };
-        let failed = false;
         try {
-            await idle.refresh();
-        } catch {
-            failed = true;
+            await assertRejects(
+                () => idle.refresh(),
+                (error) =>
+                    error?.kind === "network" &&
+                    error.technicalMessage.includes("synthetic network failure"),
+                "intermediate request reports the injected network failure",
+            );
         } finally {
             afterSend = null;
         }
-        assertEqual(failed, true, "intermediate request fails");
         Date.now = () => start + 110 * 60_000;
         usedPercent = 10;
         const increased = await idle.refresh();
@@ -874,7 +878,6 @@ try {
         assertEqual(await readFile(oldSpellingHistory), oldSpellingContents, "source is untouched");
         print("ok - path aliases recover offline snapshots and merge account history safely");
 
-        const { HISTORY_PATH } = await import("../src/codex/usage/history.js");
         const migrationAuth = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
         const migrationCredentials = await writeCredentials(migrationAuth, "import-account");
         const destination = GLib.build_filenamev([
@@ -927,19 +930,15 @@ try {
             }
             return replace.apply(this, args);
         };
-        let migrationError;
         try {
-            await importing.refresh({ cancellable: interrupted });
-        } catch (error) {
-            migrationError = error;
+            await assertRejects(
+                () => importing.refresh({ cancellable: interrupted }),
+                (error) => error?.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED),
+                "interrupted migration preserves cancellation",
+            );
         } finally {
             Gio.File.prototype.replace_contents_async = replace;
         }
-        assertEqual(
-            migrationError?.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED),
-            true,
-            "interrupted migration preserves cancellation",
-        );
         await writeCredentials(migrationAuth, "other-import-account");
         assertEqual(
             (await collectHistory(importing)).length,
@@ -986,19 +985,15 @@ try {
             }
             return replace.apply(this, args);
         };
-        let accountChangeError;
         try {
-            await new UsageService().refresh();
-        } catch (error) {
-            accountChangeError = error;
+            await assertRejects(
+                () => new UsageService().refresh(),
+                (error) => error?.kind === "credentials-changed",
+                "account changes during migration still stop live refresh",
+            );
         } finally {
             Gio.File.prototype.replace_contents_async = replace;
         }
-        assertEqual(
-            accountChangeError?.kind,
-            "credentials-changed",
-            "account changes during migration still stop live refresh",
-        );
         await writeCredentials(migrationAuth, "import-account");
         receipt.delete(null);
         const migrationFailureService = new UsageService();

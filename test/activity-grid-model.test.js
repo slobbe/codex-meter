@@ -77,6 +77,7 @@ test("clips activity to the first day and scales positive deltas by elapsed over
     ];
     const grid = createActivityGridViewModel(null, history, now);
 
+    assert.equal(grid.visible, true);
     // The first interval adds 12 points to the first block and 4 to the second.
     // The next interval adds 2 points to the second block and 0.5 to the third.
     assert.deepEqual(grid.days[0].cells, ["high", "medium", "low", "unknown"]);
@@ -140,7 +141,7 @@ test("leaves resets and long flat gaps unknown", () => {
 
 test("keeps exact block boundaries after skipped intervals with unordered duplicate samples", () => {
     const history = [
-        entry(time(20, 12), 15),
+        entry(time(20, 12), 10),
         entry(time(21, 0), 8),
         entry(time(20, 0), 10),
         entry(time(20, 18), 2),

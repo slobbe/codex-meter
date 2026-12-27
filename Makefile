@@ -112,7 +112,7 @@ pack:
 		printf '## v%s\n\n' "$(VERSION)"; \
 		cat "$$RELEASE_NOTES_FILE"; \
 	else \
-		awk '/^## / { if (found) exit; found = 1 } found' CHANGELOG.md; \
+		bash scripts/changelog.sh latest; \
 	fi > "$$stage/WHATS_NEW.md"; \
 	$(call compile-translations,$$stage); \
 	build_version="$(VERSION)"; \

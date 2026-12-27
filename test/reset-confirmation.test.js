@@ -79,7 +79,10 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
 const glibStubUrl = `data:text/javascript,${encodeURIComponent(`
     export default { DateTime: {
         new_from_unix_local(seconds) {
-            return { format: () => new Date(seconds * 1000).toISOString() };
+            return { format: (pattern) => {
+                if (pattern !== '%x %X') throw new Error('Unexpected date format: ' + pattern);
+                return new Date(seconds * 1000).toISOString();
+            } };
         },
     } };
 `)}`;
@@ -113,6 +116,26 @@ try {
     hooks.deregister();
 }
 const { modalState } = await import(stubUrl);
+
+function confirmationIndicator(monitor = {}) {
+    const indicator = Object.create(CodexMeterIndicator.prototype);
+    let cancelled = false;
+    indicator._uiCancellable = {
+        is_cancelled: () => cancelled,
+        cancel: () => {
+            cancelled = true;
+        },
+    };
+    indicator.menu = { close() {} };
+    indicator._monitor = {
+        state: {},
+        async prepareBankedReset(id) {
+            return { id };
+        },
+        ...monitor,
+    };
+    return indicator;
+}
 
 function assertSafeKeyboardDefault(dialog) {
     const [cancel, redeem] = dialog.buttons;
@@ -231,10 +254,7 @@ test("manual redemption warns about imminent scheduled resets but allows an over
     modalState.canGrab = true;
     t.mock.method(Date, "now", () => 1_800_000_000_000);
     const now = Date.now() / 1000;
-    const indicator = Object.create(CodexMeterIndicator.prototype);
-    indicator._uiCancellable = { is_cancelled: () => false };
-    indicator.menu = { close() {} };
-    indicator._monitor = {
+    const indicator = confirmationIndicator({
         state: {
             bankedResetSkipMinutes: { session: 45, weekly: 0 },
             snapshot: {
@@ -254,10 +274,7 @@ test("manual redemption warns about imminent scheduled resets but allows an over
                 ],
             },
         },
-        async prepareBankedReset(id) {
-            return { id };
-        },
-    };
+    });
     const redeemed = [];
     indicator._redeemBankedReset = (id) => redeemed.push(id);
     await indicator._confirmBankedReset("selected");
@@ -279,20 +296,10 @@ test("manual redemption warns about imminent scheduled resets but allows an over
 for (const [index, action] of ["Cancel", "Redeem"].entries()) {
     test(`${action} then disable before fade completion destroys the closing dialog`, async () => {
         modalState.canGrab = true;
-        const indicator = Object.create(CodexMeterIndicator.prototype);
-        let cancelled = false;
-        indicator._uiCancellable = {
-            is_cancelled: () => cancelled,
-            cancel: () => {
-                cancelled = true;
-            },
-        };
-        indicator.menu = { close() {} };
         const prepared = [];
         const redeemed = [];
         let cancellations = 0;
-        indicator._monitor = {
-            state: {},
+        const indicator = confirmationIndicator({
             async prepareBankedReset(id) {
                 prepared.push(id);
                 return { id };
@@ -300,7 +307,7 @@ for (const [index, action] of ["Cancel", "Redeem"].entries()) {
             cancelBankedResetPreparation() {
                 cancellations++;
             },
-        };
+        });
         indicator._redeemBankedReset = (id) => redeemed.push(id);
         await indicator._confirmBankedReset("selected");
         const dialog = indicator._resetConfirmationDialog;
@@ -326,17 +333,10 @@ for (const [index, action] of ["Cancel", "Redeem"].entries()) {
 for (const [index, action] of ["Cancel", "Redeem"].entries()) {
     test(`${action} runs before the dialog is destroyed with animations disabled`, async () => {
         modalState.canGrab = true;
-        const indicator = Object.create(CodexMeterIndicator.prototype);
-        indicator._uiCancellable = { is_cancelled: () => false };
-        indicator.menu = { close() {} };
         const actions = [];
-        indicator._monitor = {
-            state: {},
-            async prepareBankedReset(id) {
-                return { id };
-            },
+        const indicator = confirmationIndicator({
             cancelBankedResetPreparation: () => actions.push("Cancel"),
-        };
+        });
         indicator._redeemBankedReset = (id) => actions.push(`Redeem ${id}`);
         await indicator._confirmBankedReset("selected");
         const dialog = indicator._resetConfirmationDialog;
@@ -352,20 +352,15 @@ for (const [index, action] of ["Cancel", "Redeem"].entries()) {
 
 test("stale dialog callbacks cannot act on or clear a newer confirmation", async () => {
     modalState.canGrab = true;
-    const indicator = Object.create(CodexMeterIndicator.prototype);
-    indicator._uiCancellable = { is_cancelled: () => false };
-    indicator.menu = { close() {} };
-    indicator._monitor = {
-        state: {},
-        async prepareBankedReset(id) {
-            return { id };
-        },
-        cancelBankedResetPreparation: () => assert.fail("stale dialog must not cancel"),
-    };
+    let released = 0;
+    const indicator = confirmationIndicator({
+        cancelBankedResetPreparation: () => released++,
+    });
     indicator._redeemBankedReset = () => assert.fail("stale dialog must not redeem");
     await indicator._confirmBankedReset("first");
     const first = indicator._resetConfirmationDialog;
     first.destroy();
+    assert.equal(released, 1, "unexpected destruction releases the unresolved reservation");
     assert.equal(indicator._resetConfirmationDialog, null);
     await indicator._confirmBankedReset("second");
     const second = indicator._resetConfirmationDialog;
@@ -373,19 +368,17 @@ test("stale dialog callbacks cannot act on or clear a newer confirmation", async
     for (const button of first.buttons) button.action();
     for (const callback of first.destroyCallbacks) callback();
     assert.equal(indicator._resetConfirmationDialog, second);
+    assert.equal(released, 1, "stale callbacks do not release the newer reservation");
+    second.buttons[0].action();
     second.destroy();
+    assert.equal(released, 2, "cancel followed by destruction releases only once");
     assert.equal(indicator._resetConfirmationDialog, null);
 });
 
 test("failed modal grab releases the reservation and allows a subsequent selection", async () => {
     modalState.canGrab = false;
-    const indicator = Object.create(CodexMeterIndicator.prototype);
-    indicator._resetConfirmationDialog = null;
-    indicator._uiCancellable = { is_cancelled: () => false };
-    indicator.menu = { close() {} };
     const prepared = [];
-    indicator._monitor = {
-        state: {},
+    const indicator = confirmationIndicator({
         reservation: null,
         async prepareBankedReset(id) {
             assert.equal(this.reservation, null);
@@ -396,7 +389,7 @@ test("failed modal grab releases the reservation and allows a subsequent selecti
         cancelBankedResetPreparation() {
             this.reservation = null;
         },
-    };
+    });
     indicator._redeemBankedReset = () => assert.fail("must not redeem without confirmation");
     await indicator._confirmBankedReset("first");
     assert.equal(indicator._resetConfirmationDialog, null);

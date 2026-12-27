@@ -1,7 +1,13 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
-import { appendHistoryRow, MAX_HISTORY_ENTRIES, readHistory } from "../src/codex/usage/history.js";
+import {
+    appendHistoryRow,
+    hasSameQuotaValues,
+    MAX_HISTORY_ENTRIES,
+    readHistory,
+} from "../src/codex/usage/history.js";
 import { readFile } from "../src/io/files.js";
+import { assertRejects } from "./assertions.gjs.js";
 
 const directory = GLib.dir_make_tmp("codex-meter-history-io-XXXXXX");
 const path = GLib.build_filenamev([directory, "history.jsonl"]);
@@ -84,6 +90,61 @@ try {
         "Invalid timestamps hid valid rows",
     );
     assertEqual(await readFile(path), jsonl(first, second), "Damaged rows were not removed");
+
+    const invalidNumbers = [null, false, [], [12], "", " \t"];
+    const invalidRows = invalidNumbers.map((usedPercent) => ({
+        ...first,
+        quotas: [{ id: "damaged", usedPercent }],
+    }));
+    const numericStrings = {
+        ...first,
+        quotas: [
+            {
+                id: "legacy",
+                usedPercent: " 12.5 ",
+                used: "2",
+                limit: false,
+                remaining: [],
+                resetAt: null,
+            },
+        ],
+    };
+    const expectedNumeric = {
+        ...first,
+        quotas: [{ id: "legacy", usedPercent: 12.5, used: 2, resetAt: null }],
+    };
+    GLib.file_set_contents(path, jsonl(...invalidRows, numericStrings));
+    assertEqual(
+        jsonl(...(await readHistory(path))),
+        jsonl(expectedNumeric),
+        "Damaged numbers must not become usage data",
+    );
+    assertEqual(
+        await readFile(path),
+        jsonl(expectedNumeric),
+        "Invalid rows must be removed during repair",
+    );
+
+    const a = first.quotas[0];
+    const b = second.quotas[0];
+    const distinct = { ...first, quotas: [a, b] };
+    const duplicate = { ...first, quotas: [a, a] };
+    assertEqual(
+        hasSameQuotaValues(distinct, { ...distinct, quotas: [b, a] }),
+        true,
+        "Reordering distinct IDs preserves equality",
+    );
+    assertEqual(
+        hasSameQuotaValues(distinct, duplicate),
+        false,
+        "Duplicate IDs must not hide a missing quota",
+    );
+    assertEqual(hasSameQuotaValues(duplicate, distinct), false, "Comparison must be symmetric");
+    assertEqual(
+        hasSameQuotaValues(duplicate, duplicate),
+        false,
+        "Ambiguous duplicate IDs cannot be coalesced",
+    );
 
     const firstText = JSON.stringify(first);
     const characterOffset = firstText.indexOf("é");
@@ -177,13 +238,11 @@ try {
         Gio.File.prototype.read_async = () => {
             throw failure;
         };
-        let cause;
-        try {
-            await readHistory(path);
-        } catch (error) {
-            cause = error.cause;
-        }
-        assertEqual(cause, failure, "History treated a read failure as an empty file");
+        await assertRejects(
+            () => readHistory(path),
+            (error) => error?.cause === failure,
+            "History preserves the underlying read failure",
+        );
     } finally {
         Gio.File.prototype.read_async = open;
     }

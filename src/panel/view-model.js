@@ -25,12 +25,15 @@ export function createPanelBarViewModel(settings, snapshot, errorMessage, predic
         ["bars", "circular-bars"].includes(settings.topPanelDisplayMode) && quotas.length > 0;
     const showLabel = !showBars && quotas.length > 0;
     return {
-        bars: quotas.map((quota) => ({
-            id: quota.id,
-            percentValue: normalizePercent(quota.usedPercent),
-            displayPercentValue: convertPercentForDisplay(quota.usedPercent, percentDisplayMode),
-            colorStyleClass: getPaceColorStyleClass(prediction?.quotas?.[quota.id]),
-        })),
+        bars: quotas.map((quota) => {
+            const percentValue = normalizePercent(quota.usedPercent);
+            return {
+                id: quota.id,
+                percentValue,
+                displayPercentValue: displayNormalizedPercent(percentValue, percentDisplayMode),
+                colorStyleClass: getPaceColorStyleClass(prediction?.quotas?.[quota.id]),
+            };
+        }),
         showBars,
         showLabel,
         label: showLabel
@@ -67,28 +70,16 @@ export function createMenuViewModel(
     errorMessage = null,
     cachedFailureMessage = null,
 ) {
-    const percentDisplayMode = settings.percentDisplayMode;
+    const { percentDisplayMode = "used" } = settings;
     const refreshLabel = Number.isFinite(snapshot?.fetchedAt)
         ? format(_("Last refreshed at %s"), formatUnixTimestamp(snapshot.fetchedAt, false))
         : _("Not refreshed yet");
-    if (errorMessage) {
+    if (errorMessage || !snapshot) {
         return {
-            errorMessage,
+            errorMessage: errorMessage || null,
             statusTitle: null,
             statusMessage: null,
-            loading: false,
-            usageItems: [],
-            accountType: "--",
-            refreshLabel,
-            trend: createActivityGridViewModel(null),
-        };
-    }
-    if (!snapshot) {
-        return {
-            errorMessage: null,
-            statusTitle: null,
-            statusMessage: null,
-            loading: true,
+            loading: !errorMessage,
             usageItems: [],
             accountType: "--",
             refreshLabel,
@@ -104,10 +95,14 @@ export function createMenuViewModel(
             ? format(_("Refresh failed: %s"), cachedFailureMessage)
             : null,
         loading: false,
-        usageItems: quotas.map((quota) => ({
-            id: quota.id,
-            ...createQuotaRowViewModel(quota, quotas, prediction, percentDisplayMode),
-        })),
+        usageItems: quotas.map((quota) =>
+            createQuotaRowViewModel(
+                quota,
+                quotas,
+                prediction?.quotas?.[quota.id],
+                percentDisplayMode,
+            ),
+        ),
         accountType: formatPlan(snapshot.planType),
         refreshLabel,
         trend: createActivityGridViewModel(snapshot, history),
@@ -115,52 +110,23 @@ export function createMenuViewModel(
 }
 
 function createQuotaRowViewModel(quota, quotas, prediction, percentDisplayMode) {
-    const quotaPrediction = prediction?.quotas?.[quota.id];
-    return createUsageItemViewModel({
-        visible: Boolean(quota),
-        title: getDistinctUsageQuotaLabel(quota, quotas, (q) => getUsageQuotaLabel(q, true)),
-        value: formatPercentForDisplay(quota?.usedPercent, percentDisplayMode),
-        prediction: formatLimitPrediction(quotaPrediction, quota),
-        reset: formatReset(quota),
-        percentValue: quota?.usedPercent,
-        baselinePercentValue: calculateBaselinePercent(quota),
-        percentDisplayMode,
-        predictionStyle: getPredictionStyleClass(quotaPrediction),
-        colorStyleClass: getPaceColorStyleClass(quotaPrediction),
-    });
-}
-
-export function createUsageItemViewModel({
-    visible = true,
-    title,
-    value,
-    prediction = "",
-    reset = _("resets in --"),
-    percentValue = null,
-    baselinePercentValue = null,
-    percentDisplayMode = "used",
-    predictionStyle = "muted",
-    colorStyleClass = "cx-color-safe",
-}) {
-    const normalizedPercentValue = normalizePercent(percentValue);
-    const normalizedBaselinePercentValue = Number.isFinite(baselinePercentValue)
-        ? normalizePercent(baselinePercentValue)
-        : null;
+    const percentValue = normalizePercent(quota.usedPercent);
+    const displayPercentValue = displayNormalizedPercent(percentValue, percentDisplayMode);
+    const baseline = calculateBaselinePercent(quota);
     return {
-        visible,
-        title,
-        value,
-        prediction,
-        reset,
-        percentValue: normalizedPercentValue,
-        displayPercentValue: convertPercentForDisplay(normalizedPercentValue, percentDisplayMode),
+        id: quota.id,
+        visible: true,
+        title: getDistinctUsageQuotaLabel(quota, quotas, (q) => getUsageQuotaLabel(q, true)),
+        value: Number.isFinite(quota.usedPercent) ? formatPercent(displayPercentValue) : "--",
+        prediction: formatLimitPrediction(prediction, quota),
+        reset: formatReset(quota),
+        percentValue,
+        displayPercentValue,
         displayBaselinePercentValue:
-            normalizedBaselinePercentValue === null
-                ? null
-                : convertPercentForDisplay(normalizedBaselinePercentValue, percentDisplayMode),
+            baseline === null ? null : displayNormalizedPercent(baseline, percentDisplayMode),
         percentLabel: percentDisplayMode,
-        predictionStyle,
-        colorStyleClass,
+        predictionStyle: getPredictionStyleClass(prediction),
+        colorStyleClass: getPaceColorStyleClass(prediction),
     };
 }
 
@@ -210,7 +176,10 @@ export function formatPercentForDisplay(value, displayMode) {
 }
 
 export function convertPercentForDisplay(value, displayMode) {
-    const percent = normalizePercent(value);
+    return displayNormalizedPercent(normalizePercent(value), displayMode);
+}
+
+function displayNormalizedPercent(percent, displayMode) {
     return displayMode === "left" ? 100 - percent : percent;
 }
 
@@ -251,13 +220,13 @@ export function formatUnixTimestamp(value, date = true) {
     if (!Number.isFinite(value)) return "--";
     const timestamp = new Date(value * 1000);
     if (Number.isNaN(timestamp.getTime())) return "--";
-    return formatTimestamp(timestamp.toISOString(), date);
+    return formatTimestamp(timestamp, date);
 }
 
 /**
- * Format a ISO string timestamp into time or datetime string
+ * Format an ISO timestamp or Date into a time or datetime string
  *
- * @param value ISO string timestamp
+ * @param value ISO timestamp or Date
  * @param date whether to format a datetime or time only
  * @returns formatted string
  */
@@ -268,7 +237,7 @@ export function formatTimestamp(value, date = true) {
         : { hour: "numeric", minute: "2-digit" };
     const format = new Intl.DateTimeFormat(undefined, options);
     try {
-        return format.format(new Date(value));
+        return format.format(value instanceof Date ? value : new Date(value));
     } catch (_error) {
         return "--";
     }
@@ -278,7 +247,6 @@ export function formatTimestamp(value, date = true) {
  * Calculate seconds from now until timestamp
  *
  * @param unixTimestamp UNIX timestamp in seconds
- * @returns
  */
 export function secondsUntil(unixTimestamp) {
     if (!Number.isFinite(unixTimestamp)) return null;
@@ -294,7 +262,7 @@ export function formatLimitPrediction(prediction, quota) {
     if (Number.isFinite(quota?.resetAt)) {
         const secondsBeforeReset = Math.max(
             0,
-            Math.round(quota?.resetAt - prediction.estimatedLimitAt),
+            Math.round(quota.resetAt - prediction.estimatedLimitAt),
         );
         return format(_("At this pace: runs out ~%s early"), formatDuration(secondsBeforeReset));
     }

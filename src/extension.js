@@ -162,35 +162,60 @@ export default class CodexMeterExtension extends Extension {
                 destroyId = null;
             });
             this._notificationSource = source;
-            Main.messageTray.add(source);
+            try {
+                Main.messageTray.add(source);
+            } catch (error) {
+                this._notificationSource = null;
+                destroyAfterSubmissionFailure(source);
+                onDelivery?.(false);
+                throw error;
+            }
         }
         const source = this._notificationSource;
         const notification = legacy
             ? new MessageTray.Notification(source, title, body)
             : new MessageTray.Notification({ source, title, body, isTransient: true });
-        if (onDelivery) {
-            let settled = false;
-            const settle = (shown) => {
-                if (settled) return;
-                settled = true;
-                this._pendingUsageAlerts.delete(notification);
-                notification.disconnect(acknowledgedId);
-                notification.disconnect(destroyId);
-                onDelivery(shown);
-            };
-            // Shell sets acknowledged when it begins showing the banner (or marks it read),
-            // not when it queues the notification. This property also exists on Shell 45.
-            const acknowledgedId = notification.connect("notify::acknowledged", () => {
-                if (this._notificationSource === source && notification.acknowledged) settle(true);
-            });
-            const destroyId = notification.connect("destroy", () => settle(false));
-            this._pendingUsageAlerts.add(notification);
+        let settle;
+        let acknowledgedId = null;
+        let destroyId = null;
+        try {
+            if (onDelivery) {
+                let settled = false;
+                settle = (shown) => {
+                    if (settled) return;
+                    settled = true;
+                    this._pendingUsageAlerts.delete(notification);
+                    if (acknowledgedId !== null) notification.disconnect(acknowledgedId);
+                    if (destroyId !== null) notification.disconnect(destroyId);
+                    onDelivery(shown);
+                };
+                // Shell sets acknowledged when it begins showing the banner (or marks it read),
+                // not when it queues the notification. This property also exists on Shell 45.
+                acknowledgedId = notification.connect("notify::acknowledged", () => {
+                    if (this._notificationSource === source && notification.acknowledged)
+                        settle(true);
+                });
+                destroyId = notification.connect("destroy", () => settle(false));
+                this._pendingUsageAlerts.add(notification);
+            }
+            if (legacy) {
+                notification.setTransient(true);
+                source.showNotification(notification);
+            } else {
+                source.addNotification(notification);
+            }
+        } catch (error) {
+            destroyAfterSubmissionFailure(notification);
+            settle?.(false);
+            throw error;
         }
-        if (legacy) {
-            notification.setTransient(true);
-            source.showNotification(notification);
-        } else {
-            source.addNotification(notification);
-        }
+    }
+}
+
+function destroyAfterSubmissionFailure(item) {
+    try {
+        item.destroy(MessageTray.NotificationDestroyedReason.SOURCE_CLOSED);
+    } catch (_error) {
+        console.warn("Unable to clean up failed notification submission");
     }
 }

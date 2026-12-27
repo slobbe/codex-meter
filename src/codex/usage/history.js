@@ -5,13 +5,13 @@ import { appendFile, isNotFoundError, readFileChunks, writeFile } from "../../io
 
 export const MAX_HISTORY_ENTRIES = 25_000;
 
-const MAX_HISTORY_AGE_SECONDS = 30 * 24 * 60 * 60;
+export const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY_ROW_BYTES = 2 * 1024 * 1024;
 export const HISTORY_PATH = GLib.build_filenamev([STATE_DIR, "codex", "usage-history.jsonl"]);
 
 export async function readHistory(path = HISTORY_PATH, cancellable = null, repair = true) {
     const decoder = new TextDecoder("utf-8");
-    const minTimestamp = Date.now() - MAX_HISTORY_AGE_SECONDS * 1000;
+    const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
     const entries = [];
     let needsRewrite = false;
     let partialRow;
@@ -126,12 +126,16 @@ function trimHistory(entries) {
         entries.splice(0, entries.length - MAX_HISTORY_ENTRIES);
 }
 
+export function compareHistoryTimestamps(left, right) {
+    return Date.parse(left.timestamp) - Date.parse(right.timestamp);
+}
+
 export function normalizeHistoryEntries(rows) {
-    const minTimestamp = Date.now() - MAX_HISTORY_AGE_SECONDS * 1000;
+    const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
     return rows
         .map(normalizeHistoryEntry)
         .filter((row) => row !== null && Date.parse(row.timestamp) >= minTimestamp)
-        .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp))
+        .sort(compareHistoryTimestamps)
         .slice(-MAX_HISTORY_ENTRIES);
 }
 
@@ -149,8 +153,8 @@ export function normalizeHistoryEntry(row) {
 
 function normalizeHistoryQuota(quota) {
     const id = `${quota?.id ?? ""}`;
-    const usedPercent = Number(quota?.usedPercent);
-    if (id.length === 0 || !Number.isFinite(usedPercent)) return null;
+    const usedPercent = finiteOrNull(quota?.usedPercent);
+    if (id.length === 0 || usedPercent == null) return null;
     return omitUndefined({
         id,
         usedPercent,
@@ -164,6 +168,9 @@ function normalizeHistoryQuota(quota) {
 
 function finiteOrNull(value) {
     if (value === null) return null;
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) {
+        return undefined;
+    }
     const number = Number(value);
     return Number.isFinite(number) ? number : undefined;
 }
@@ -179,16 +186,18 @@ function isValidTimestamp(value) {
 export function hasSameQuotaValues(left, right) {
     if (left.quotas.length !== right.quotas.length) return false;
     const leftById = new Map(left.quotas.map((quota) => [quota.id, quota]));
+    if (leftById.size !== left.quotas.length) return false;
     return right.quotas.every((rightQuota) => {
         const leftQuota = leftById.get(rightQuota.id);
+        leftById.delete(rightQuota.id);
         return (
-            Boolean(leftQuota) &&
-            leftQuota?.usedPercent === rightQuota.usedPercent &&
-            leftQuota?.used === rightQuota.used &&
-            leftQuota?.limit === rightQuota.limit &&
-            leftQuota?.remaining === rightQuota.remaining &&
-            leftQuota?.resetAt === rightQuota.resetAt &&
-            leftQuota?.limitReached === rightQuota.limitReached
+            leftQuota !== undefined &&
+            leftQuota.usedPercent === rightQuota.usedPercent &&
+            leftQuota.used === rightQuota.used &&
+            leftQuota.limit === rightQuota.limit &&
+            leftQuota.remaining === rightQuota.remaining &&
+            leftQuota.resetAt === rightQuota.resetAt &&
+            leftQuota.limitReached === rightQuota.limitReached
         );
     });
 }

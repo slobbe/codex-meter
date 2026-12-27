@@ -46,7 +46,9 @@ export function getUsageWindowMetadata(limitWindowSeconds, localized = false) {
 
     const label = localized
         ? format(n_("%d second", "%d seconds", limitWindowSeconds), limitWindowSeconds)
-        : `${limitWindowSeconds} seconds`;
+        : limitWindowSeconds === 1
+          ? "1 second"
+          : `${limitWindowSeconds} seconds`;
     return { type: "unknown", label };
 }
 
@@ -58,7 +60,9 @@ export function getUsageQuotaLabel(quota, deriveFromDuration = false) {
     const seconds = quota?.limitWindowSeconds;
     if (
         seconds != null &&
-        (deriveFromDuration || quota?.label === getUsageWindowMetadata(seconds).label)
+        (deriveFromDuration ||
+            quota?.label === getUsageWindowMetadata(seconds).label ||
+            (seconds === 1 && quota?.label === "1 seconds"))
     ) {
         return getUsageWindowMetadata(seconds, true).label;
     }

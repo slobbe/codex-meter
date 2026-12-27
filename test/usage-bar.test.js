@@ -12,7 +12,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
             this.height = 10;
         }
         add_child(actor) { this.children.push(actor); }
-        connect() {}
+        connect(signal, callback) { (this.signals ??= {})[signal] = callback; }
         get_text_direction() { return this.text_direction ?? 1; }
         add_style_class_name(name) { this.classes.add(name); }
         remove_style_class_name(name) { this.classes.delete(name); }
@@ -45,9 +45,10 @@ test("panel bars use pace colors and clear the previous color on updates", () =>
         [20, "cx-color-safe"],
         [90, undefined],
     ]) {
+        bar.actor.width = 120;
         bar.update({ percentValue, displayPercentValue: 100 - percentValue, colorStyleClass });
         assert.deepEqual([...bar._barFill.classes], [colorStyleClass ?? "cx-color-safe"]);
-        assert.equal(bar._barFill.width, 100 - percentValue);
+        assert.equal(bar._barFill.width, ((100 - percentValue) * 120) / 100);
     }
 });
 
@@ -88,5 +89,37 @@ test("popup bars use pace colors while preserving fill and baseline markers", ()
             assert.equal(bar._barFill.width, displayPercentValue);
             assert.equal(bar._barMarker.visible, true);
         }
+    }
+});
+
+test("popup bars resize with their allocation and hide a missing baseline", () => {
+    const bar = new UsageBar("menu");
+    const [track, marker] = bar.actor.children;
+    const [fill] = track.children;
+    assert.equal(marker.visible, false);
+    bar.update({ percentValue: 25, displayPercentValue: 75, displayBaselinePercentValue: 50 });
+    bar.actor.width = 160;
+    bar.actor.signals["notify::width"]();
+    assert.equal(track.width, 160);
+    assert.equal(fill.width, 120);
+    assert.equal(marker.visible, true);
+    assert.equal(marker.x, 79);
+    bar.actor.height = 17;
+    bar.actor.signals["notify::height"]();
+    assert.equal(track.height, 17);
+    assert.equal(marker.height, 17);
+    assert.equal(marker.width, 3);
+    assert.equal(marker.y, 1);
+    bar.update({ percentValue: 25, displayPercentValue: 75, displayBaselinePercentValue: 0 });
+    assert.equal(marker.visible, true);
+    assert.equal(marker.x, 0);
+    for (const baseline of [undefined, null, NaN]) {
+        bar.update({
+            percentValue: 25,
+            displayPercentValue: 75,
+            displayBaselinePercentValue: baseline,
+        });
+        assert.equal(marker.visible, false);
+        assert.equal(fill.width, 120);
     }
 });

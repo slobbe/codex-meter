@@ -23,30 +23,47 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
+function pauseStage() {
+    const entered = deferred();
+    const result = deferred();
+    return {
+        entered,
+        result,
+        wait(input) {
+            entered.resolve(input);
+            return result.promise;
+        },
+    };
+}
+
 const workflows = [
     {
         name: "live refresh",
         run: (monitor) => monitor._refreshUsageOnce(),
         sourceEvents: ["refresh"],
-        usesCurrentSnapshot: true,
+        alerts: true,
     },
     {
         name: "startup cache",
         run: (monitor) => monitor._loadCachedSnapshot(),
         sourceEvents: ["cache"],
-        usesCurrentSnapshot: false,
+        alerts: false,
     },
     {
         name: "failure cache",
         run: (monitor) => monitor._refreshUsageOnce(),
         sourceEvents: ["refresh", "cache"],
-        usesCurrentSnapshot: false,
+        alerts: false,
     },
 ];
 
 function createFixture(workflow) {
     const credentials = { accessToken: "test-token", accountId: "test-account" };
-    const snapshot = { bankedResetCount: 2 };
+    const snapshot = {
+        bankedResetCount: 2,
+        quotas: [{ id: "session", label: "Session", usedPercent: 100 }],
+    };
+    const alertStates = new Map();
     const history = [{ timestamp: "history" }];
     const prediction = {
         quotas: {
@@ -58,17 +75,20 @@ function createFixture(workflow) {
     const events = [];
     const changes = [];
     const notifications = [];
-    const source = deferred();
-    const sourceEntered = deferred();
-    const historyResult = deferred();
-    const historyEntered = deferred();
-    const predictionResult = deferred();
-    const predictionEntered = deferred();
+    const source = pauseStage();
+    const historyLoad = pauseStage();
+    const predictionLoad = pauseStage();
 
     // Skip construction so no real settings, timers, network, or storage are used.
     const monitor = Object.assign(Object.create(CodexMonitor.prototype), {
         _lifecycleCancellable: new Gio.Cancellable(),
         _accountCredentials: credentials,
+        _usageResetGeneration: 0,
+        _accountGeneration: 0,
+        _usageNotifications: true,
+        _usageNotificationThreshold: 10,
+        _usageNotificationState: { baselineObserved: true, states: alertStates },
+        _usageNotificationStates: alertStates,
         _bankedResetConsumes: new Map(),
         _unverifiedBankedResetConsumes: new Map(),
         async _readAccount(cancellable) {
@@ -89,23 +109,19 @@ function createFixture(workflow) {
             async refresh() {
                 events.push("refresh");
                 if (workflow.name === "failure cache") throw new Error("refresh failed");
-                sourceEntered.resolve();
-                return source.promise;
+                return source.wait();
             },
             async readCachedSnapshot() {
                 events.push("cache");
-                sourceEntered.resolve();
-                return source.promise;
+                return source.wait();
             },
             async readHistory() {
                 events.push("history");
-                historyEntered.resolve();
-                return historyResult.promise;
+                return historyLoad.wait();
             },
             async predict(input) {
                 events.push("predict");
-                predictionEntered.resolve(input);
-                return predictionResult.promise;
+                return predictionLoad.wait(input);
             },
         },
     });
@@ -118,11 +134,8 @@ function createFixture(workflow) {
         changes,
         notifications,
         source,
-        sourceEntered,
-        historyResult,
-        historyEntered,
-        predictionResult,
-        predictionEntered,
+        historyLoad,
+        predictionLoad,
     };
 }
 
@@ -130,27 +143,20 @@ async function testPredictionWorkflow(workflow, rejectPrediction) {
     const fixture = createFixture(workflow);
     const { monitor, events, changes } = fixture;
     const pending = workflow.run(monitor);
-    await fixture.sourceEntered.promise;
-    fixture.source.resolve(fixture.snapshot);
-    await fixture.historyEntered.promise;
+    await fixture.source.entered.promise;
+    fixture.source.result.resolve(fixture.snapshot);
+    await fixture.historyLoad.entered.promise;
     assertEqual(monitor.state.snapshot, fixture.snapshot, "snapshot assigned before history");
     assertDeepEqual(events, [...workflow.sourceEvents, "history"], "prediction awaits history");
     assertEqual(changes.length, 0, "no change while history is pending");
 
-    // Preserve the distinction between live state and the cache paths' local snapshot.
-    const replacementSnapshot = { bankedResetCount: 3 };
-    monitor._snapshot = replacementSnapshot;
-    fixture.historyResult.resolve(fixture.history);
-    const input = await fixture.predictionEntered.promise;
-    assertEqual(
-        input,
-        workflow.usesCurrentSnapshot ? replacementSnapshot : fixture.snapshot,
-        "prediction receives the original workflow's snapshot argument",
-    );
+    fixture.historyLoad.result.resolve(fixture.history);
+    const input = await fixture.predictionLoad.entered.promise;
+    assertEqual(input, fixture.snapshot, "prediction receives this workflow's snapshot");
     assertEqual(monitor.state.history, fixture.history, "history loaded before prediction");
     assertEqual(changes.length, 0, "no change while prediction is pending");
-    if (rejectPrediction) fixture.predictionResult.reject(new Error("prediction failed"));
-    else fixture.predictionResult.resolve(fixture.prediction);
+    if (rejectPrediction) fixture.predictionLoad.result.reject(new Error("prediction failed"));
+    else fixture.predictionLoad.result.resolve(fixture.prediction);
     await pending;
 
     assertEqual(
@@ -174,35 +180,67 @@ async function testPredictionWorkflow(workflow, rejectPrediction) {
     } else {
         assertEqual(monitor.state.cachedFailureMessage, null, "no cached failure on success");
     }
-    assertDeepEqual(fixture.notifications, [], "prediction loading sends no notifications");
+    assertDeepEqual(
+        fixture.notifications,
+        workflow.alerts ? ["Session usage window exhausted."] : [],
+        "only live usage alerts, even if prediction fails",
+    );
+}
+
+async function testSupersededPrediction(workflow) {
+    const fixture = createFixture(workflow);
+    const { monitor } = fixture;
+    const pending = workflow.run(monitor);
+    await fixture.source.entered.promise;
+    fixture.source.result.resolve(fixture.snapshot);
+    await fixture.historyLoad.entered.promise;
+    fixture.historyLoad.result.resolve(fixture.history);
+    assertEqual(
+        await fixture.predictionLoad.entered.promise,
+        fixture.snapshot,
+        "predict the owned snapshot",
+    );
+    const replacement = { bankedResetCount: 3 };
+    const prediction = { quotas: {} };
+    monitor._snapshot = replacement;
+    monitor._prediction = prediction;
+    monitor._errorMessage = "Newer error";
+    fixture.predictionLoad.result.resolve(fixture.prediction);
+    await pending;
+    assertEqual(monitor.state.snapshot, replacement, "retain the replacement snapshot");
+    assertEqual(monitor.state.prediction, prediction, "discard the superseded prediction");
+    assertEqual(fixture.notifications.length, 0, "discard the superseded alerts");
+    assertEqual(monitor.state.errorMessage, "Newer error", "retain the replacement error");
+    assertEqual(fixture.changes.length, 0, "superseded data emits no change");
 }
 
 async function testStoppedDuringSource(workflow) {
     const fixture = createFixture(workflow);
     const pending = workflow.run(fixture.monitor);
-    await fixture.sourceEntered.promise;
+    await fixture.source.entered.promise;
     fixture.monitor._lifecycleCancellable.cancel();
-    fixture.source.resolve(fixture.snapshot);
+    fixture.source.result.resolve(fixture.snapshot);
     await pending;
     assertDeepEqual(fixture.events, workflow.sourceEvents, "stop skips history and prediction");
     assertEqual(fixture.monitor.state.snapshot, null, "stop prevents snapshot assignment");
     assertEqual(fixture.changes.length, 0, "stop suppresses change");
+    assertDeepEqual(fixture.notifications, [], "stop suppresses alerts");
 }
 
 async function testStoppedDuringLoading(workflow, stage) {
     const fixture = createFixture(workflow);
     const pending = workflow.run(fixture.monitor);
-    await fixture.sourceEntered.promise;
-    fixture.source.resolve(fixture.snapshot);
-    await fixture.historyEntered.promise;
+    await fixture.source.entered.promise;
+    fixture.source.result.resolve(fixture.snapshot);
+    await fixture.historyLoad.entered.promise;
     if (stage === "history") {
         fixture.monitor._lifecycleCancellable.cancel();
-        fixture.historyResult.resolve(fixture.history);
+        fixture.historyLoad.result.resolve(fixture.history);
     } else {
-        fixture.historyResult.resolve(fixture.history);
-        await fixture.predictionEntered.promise;
+        fixture.historyLoad.result.resolve(fixture.history);
+        await fixture.predictionLoad.entered.promise;
         fixture.monitor._lifecycleCancellable.cancel();
-        fixture.predictionResult.resolve(fixture.prediction);
+        fixture.predictionLoad.result.resolve(fixture.prediction);
     }
     await pending;
     assertDeepEqual(
@@ -265,13 +303,18 @@ async function testBackgroundSourceLifecycle() {
         get_uint: () => 1,
         get_value: () => ({ deep_unpack: () => ({}) }),
     };
-    const monitor = new CodexMonitor(settings, () => {});
+    const directory = Gio.File.new_for_path(GLib.dir_make_tmp("codex-meter-monitor-XXXXXX"));
+    const auth = directory.get_child("auth.json");
+    GLib.file_set_contents(auth.get_path(), "{}");
+    const monitor = new CodexMonitor(settings, () => {}, auth.get_path());
     const cache = deferred();
     monitor._loadCachedSnapshot = () => cache.promise;
     monitor._refreshInBackground = async () => {};
     const context = GLib.MainContext.default();
     try {
         monitor.start();
+        const watcher = monitor._credentialsMonitor;
+        assertEqual(Boolean(watcher), true, "temporary credentials file is watched");
         const expirySource = monitor._backgroundTimeoutId;
         assertEqual(
             Boolean(context.find_source_by_id(expirySource)),
@@ -289,6 +332,7 @@ async function testBackgroundSourceLifecycle() {
         );
         assertEqual(context.find_source_by_id(expirySource), null, "the previous source is gone");
         monitor.stop();
+        assertEqual(watcher.is_cancelled(), true, "stop cancels the credentials watcher");
         assertEqual(
             context.find_source_by_id(sharedSource),
             null,
@@ -296,6 +340,8 @@ async function testBackgroundSourceLifecycle() {
         );
     } finally {
         monitor.stop();
+        auth.delete(null);
+        directory.delete(null);
     }
 }
 
@@ -305,6 +351,7 @@ await testBackgroundSourceLifecycle();
 for (const workflow of workflows) {
     await testPredictionWorkflow(workflow, false);
     await testPredictionWorkflow(workflow, true);
+    await testSupersededPrediction(workflow);
     await testStoppedDuringSource(workflow);
     await testStoppedDuringLoading(workflow, "history");
     await testStoppedDuringLoading(workflow, "prediction");

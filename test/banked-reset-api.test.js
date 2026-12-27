@@ -16,14 +16,17 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     }
     export default {
         uuid_string_random: randomUUID, Cancellable, Error,
-        get_monotonic_time: () => performance.now() * 1000,
+        get_monotonic_time: () => io.monotonicTime,
         base64_decode: value => Buffer.from(value, 'base64'),
         ChecksumType: { SHA256: 'sha256' },
         compute_checksum_for_string: (type, value) => createHash(type).update(value).digest('hex'),
     };
     export class UsageService {}
 
-    export const readSettings = () => ({ autoApplyBankedReset: true });
+    export const readSettings = settings => ({
+            autoApplyBankedReset: true,
+            autoApplyBankedResetOnUsage: settings.get_boolean?.(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE) ?? false,
+        });
     export const readBankedResetSkipMinutes = () => ({});
     export const SETTINGS_BANKED_RESET_SKIP_MINUTES = "banked-reset-skip-minutes";
     export const SETTINGS_USAGE_NOTIFICATIONS = "usage-notifications";
@@ -35,6 +38,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const SETTINGS_AUTO_APPLY_BANKED_RESET = "auto-apply";
     export const SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES = "refresh";
     export const isCancellationError = () => false;
+    export const isNotFoundError = () => false;
     export const formatRefreshFailure = () => "Usage refresh failed";
     export async function readJsonFile(credentialsPath, cancellable) {
         io.authPaths.push(credentialsPath);
@@ -83,6 +87,18 @@ hooks.deregister();
 
 const listUrl = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 const credentialsPath = "/custom/auth.json";
+
+function holdRequest(url, accountId) {
+    const reached = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    io.afterFetch = (requestedUrl, options) => {
+        if (requestedUrl !== url) return;
+        if (accountId !== undefined && options.headers["ChatGPT-Account-ID"] !== accountId) return;
+        reached.resolve(options.cancellable);
+        return release.promise;
+    };
+    return { reached: reached.promise, release: release.resolve };
+}
 const expiringCredit = () => ({
     id: "credit-a",
     status: "available",
@@ -107,6 +123,7 @@ beforeEach(() => {
     Object.assign(io, {
         auth: { tokens: { access_token: "test-token", account_id: "test-account" } },
         response: { available_count: 1, credits: [{ id: "credit-a", status: "available" }] },
+        monotonicTime: 1_000_000,
         authCalls: [],
         authPaths: [],
         requests: [],
@@ -354,7 +371,18 @@ function usageMonitor(t, notify = () => {}, settings = { connect() {} }, options
         predict: async () => null,
         readCachedSnapshot: async () => null,
     };
-    const usage = {
+    io.respond = (url) =>
+        url.endsWith("/usage")
+            ? usageResponse()
+            : url === listUrl
+              ? io.response
+              : { code: "reset" };
+    t.mock.method(console, "warn", () => {});
+    return monitor;
+}
+
+function usageResponse() {
+    return {
         plan_type: "test",
         rate_limit: {
             limit_reached: false,
@@ -366,21 +394,39 @@ function usageMonitor(t, notify = () => {}, settings = { connect() {} }, options
             },
         },
     };
-    io.respond = (url) =>
-        url.endsWith("/usage") ? usage : url === listUrl ? io.response : { code: "reset" };
-    t.mock.method(console, "warn", () => {});
-    return monitor;
+}
+
+for (const [name, operation, url] of [
+    ["usage", refreshCodexUsage, "https://chatgpt.com/backend-api/wham/usage"],
+    ["inventory", listCodexBankedResets, listUrl],
+]) {
+    test(`${name} rejects a valid response after the account changes during fetch`, async () => {
+        useAccount("account-a");
+        if (name === "usage") io.response = usageResponse();
+        io.afterFetch = (requestedUrl, { headers }) => {
+            assert.equal(requestedUrl, url);
+            assert.equal(headers["ChatGPT-Account-ID"], "account-a");
+            assert.deepEqual(io.authPaths, [credentialsPath]);
+            useAccount("account-b");
+        };
+        await assert.rejects(operation({ credentialsPath }), { kind: "credentials-changed" });
+        assert.equal(io.requests.length, 1);
+        assert.deepEqual(io.authPaths, [credentialsPath, credentialsPath]);
+    });
 }
 
 test("manual refresh retries failed popup inventory within cooldown even when usage fails", async (t) => {
-    t.mock.method(Date, "now", () => 1_800_000_000_000);
     const monitor = usageMonitor(t);
+    let wallTime = 1_800_000_000_000;
+    t.mock.method(Date, "now", () => wallTime);
 
     io.respond = () => {
         throw new Error("network down");
     };
     assert.equal(await monitor.refreshOnMenuOpen(), null);
     assert.ok(monitor.state.bankedResetError);
+    wallTime += 60 * 60 * 1000;
+    io.monotonicTime += 5 * 60 * 1_000_000 - 1;
     await monitor.refreshOnMenuOpen();
     assert.equal(io.requests.length, 1, "popup remains on cooldown after failure");
 
@@ -393,6 +439,14 @@ test("manual refresh retries failed popup inventory within cooldown even when us
     assert.equal(monitor.state.bankedResetSnapshot, io.response);
     assert.equal(monitor.state.bankedResetError, null);
     assert.equal(io.requests.filter(({ url }) => url === listUrl).length, 2);
+
+    io.monotonicTime += 5 * 60 * 1_000_000;
+    await monitor.refreshOnMenuOpen();
+    assert.equal(
+        io.requests.filter(({ url }) => url === listUrl).length,
+        3,
+        "popup retries at the monotonic deadline",
+    );
 });
 
 test("usage, inventory, and consume keep the verified account across a token refresh", async (t) => {
@@ -422,18 +476,24 @@ for (const phase of ["usage", "list", "consume"]) {
     test(`automatic redemption aborts when credentials are replaced during ${phase}`, async (t) => {
         useAccount("account-a");
         const monitor = usageMonitor(t);
+        let reached = false;
         if (phase === "consume") {
             monitor.onChange = ({ redeemingBankedReset }) => {
-                if (redeemingBankedReset) useAccount("account-b");
+                if (redeemingBankedReset) {
+                    reached = true;
+                    useAccount("account-b");
+                }
             };
         } else {
             io.afterFetch = (url) => {
                 if (url.endsWith(phase === "usage" ? "/usage" : "/rate-limit-reset-credits")) {
+                    reached = true;
                     useAccount("account-b");
                 }
             };
         }
         await monitor.refreshUsage();
+        assert.equal(reached, true, `reached ${phase} before replacing credentials`);
         assert.equal(
             io.requests.some(({ options }) => options.method === "POST"),
             false,
@@ -502,22 +562,19 @@ test("opting out during consume still reports a confirmed reset and refreshes it
     useAccount("account-a");
     const messages = [];
     const callbacks = new Map();
+    let autoUsage = true;
     const monitor = usageMonitor(t, (message) => messages.push(message), {
         connect: (signal, callback) => callbacks.set(signal, callback),
-        get_boolean: () => false,
+        get_boolean: (key) => key === "auto-usage" && autoUsage,
     });
-    const dispatched = Promise.withResolvers();
-    const release = Promise.withResolvers();
-    io.afterFetch = (url) => {
-        if (url.endsWith("/consume")) {
-            dispatched.resolve();
-            return release.promise;
-        }
-    };
+    const request = holdRequest(`${listUrl}/consume`);
     const refresh = monitor.refreshUsage();
-    await dispatched.promise;
+    await request.reached;
+    assert.equal(monitor._autoApplyBankedResetOnUsage, true);
+    autoUsage = false;
     callbacks.get("changed::auto-usage")();
-    release.resolve();
+    assert.equal(monitor._autoApplyBankedResetOnUsage, false);
+    request.release();
     await refresh;
 
     assert.deepEqual(messages, ["Banked Codex reset redeemed automatically near a usage limit."]);
@@ -534,18 +591,11 @@ for (const transition of ["account switch", "stop"]) {
             connect() {},
             disconnect() {},
         });
-        const dispatched = Promise.withResolvers();
-        const release = Promise.withResolvers();
-        io.afterFetch = (url, options) => {
-            if (url.endsWith("/consume")) {
-                dispatched.resolve(options.cancellable);
-                return release.promise;
-            }
-        };
+        const request = holdRequest(`${listUrl}/consume`);
         const changes = [];
         monitor.onChange = (state) => changes.push(state);
         const refresh = monitor.refreshUsage();
-        const transport = await dispatched.promise;
+        const transport = await request.reached;
         if (transition === "stop") {
             monitor.stop();
         } else {
@@ -557,7 +607,7 @@ for (const transition of ["account switch", "stop"]) {
         const requests = io.requests.length;
         const emitted = changes.length;
         assert.equal(transport.is_cancelled(), transition === "stop");
-        release.resolve();
+        request.release();
         await refresh;
 
         assert.deepEqual(messages, []);
@@ -629,16 +679,9 @@ test("path replacements keep an ambiguous consume scoped to its verified account
         );
     useAccount("account-a");
     const first = createMonitor("/first/auth.json");
-    const dispatched = Promise.withResolvers();
-    const release = Promise.withResolvers();
-    io.afterFetch = (url, options) => {
-        if (!url.endsWith("/consume")) return;
-        if (options.headers["ChatGPT-Account-ID"] !== "account-a") return;
-        dispatched.resolve(options.cancellable);
-        return release.promise;
-    };
+    const request = holdRequest(`${listUrl}/consume`, "account-a");
     const initial = first.refreshUsage();
-    const transport = await dispatched.promise;
+    const transport = await request.reached;
     first.stop({ replacing: true });
     assert.equal(transport.is_cancelled(), false);
 
@@ -660,7 +703,7 @@ test("path replacements keep an ambiguous consume scoped to its verified account
         if (url.endsWith("/consume")) throw new Error("Response lost");
         return oldRespond(url, options);
     };
-    release.resolve();
+    request.release();
     await initial;
     assert.equal(messages.length, 1, "only the other account reports a reset");
     io.afterFetch = null;
@@ -688,26 +731,19 @@ test("path replacements keep an ambiguous consume scoped to its verified account
 test("a popup inventory request cannot swallow a new account's low-quota trigger", async (t) => {
     useAccount("account-a");
     const monitor = usageMonitor(t);
-    const requested = Promise.withResolvers();
-    const release = Promise.withResolvers();
+    const request = holdRequest(listUrl, "account-a");
     const joined = Promise.withResolvers();
-    io.afterFetch = (url, { headers }) => {
-        if (url === listUrl && headers["ChatGPT-Account-ID"] === "account-a") {
-            requested.resolve();
-            return release.promise;
-        }
-    };
     const refreshInventory = monitor.refreshBankedResets.bind(monitor);
     monitor.refreshBankedResets = (options) => {
         if (options?.expectedCredentials?.accountId === "account-b") joined.resolve();
         return refreshInventory(options);
     };
     const popup = monitor.refreshOnMenuOpen();
-    await requested.promise;
+    await request.reached;
     useAccount("account-b");
     const usage = monitor.refreshUsage();
     await joined.promise;
-    release.resolve();
+    request.release();
     await Promise.all([popup, usage]);
 
     const consumes = io.requests.filter(({ options }) => options.method === "POST");
@@ -719,19 +755,12 @@ test("an interrupted expiry check does not drop a fresh trigger from the replace
     useAccount("account-a");
     const monitor = usageMonitor(t);
     monitor._autoApplyBankedReset = true;
-    const requested = Promise.withResolvers();
-    const release = Promise.withResolvers();
-    io.afterFetch = (url, { headers }) => {
-        if (url === listUrl && headers["ChatGPT-Account-ID"] === "account-a") {
-            requested.resolve();
-            return release.promise;
-        }
-    };
+    const request = holdRequest(listUrl, "account-a");
     const expiry = monitor._refreshBankedResetsForAutoApply();
-    await requested.promise;
+    await request.reached;
     useAccount("account-b");
     await monitor.refreshUsage();
-    release.resolve();
+    request.release();
     await expiry;
 
     const consumes = io.requests.filter(({ options }) => options.method === "POST");

@@ -8,6 +8,7 @@ const pageUrl = new URL("../src/preferences/page.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export { onWindowRemoved } from ${JSON.stringify(pageUrl)};
     export const getCodexCredentials = () => {};
+    export const resolveCredentialsPath = path => path;
     export class UsageService {}
     export const changelog = { read: async () => "" };
     export const readFile = (...args) => changelog.read(...args);

@@ -135,7 +135,10 @@ export class UsagePredictor {
             Math.abs(resetAt - previous.resetAt) <= 1;
         if (previous && at === previous.at) {
             // A live refresh can return the same reading as the startup cache.
-            return sameWindow && used === previous.used ? previous : null;
+            if (sameWindow && used === previous.used) return previous;
+            if (used !== 100) return null;
+            // Report exhaustion without replacing the baseline for the next timed sample.
+            return { start: at, at, used, resetAt, duration: limitWindowSeconds, rate: null };
         }
         let start = at;
         let rate = null;

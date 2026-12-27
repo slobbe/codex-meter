@@ -192,6 +192,25 @@ try {
     hooks.deregister();
 }
 
+const { NativeMenu } = await import(stubUrl);
+
+function attachedMenu(options = {}) {
+    const nativeMenu = new NativeMenu();
+    const menu = new CodexMeterPopupMenu(options);
+    menu.addToMenu(nativeMenu);
+    return { menu, nativeMenu };
+}
+
+function assertWrappingLabel(label) {
+    assert.equal(label.clutter_text.line_wrap, true);
+    assert.equal(label.clutter_text.ellipsize, 0);
+}
+
+function assertRefreshState(menu, text, reactive) {
+    assert.equal(menu.footerItem.statusLabel.text, text);
+    assert.equal(menu.refreshButton.reactive, reactive);
+}
+
 test("usage and banner rows stay vertical without the removed St property", () => {
     const menu = new CodexMeterPopupMenu({});
     const items = [menu._createUsageItem("Usage"), menu.statusItem];
@@ -360,25 +379,9 @@ test("shows activity details on hover or with arrow keys from one focus stop", a
     assert.equal(uiGroup.children.includes(tooltip), false);
 });
 
-test("reconciles usage rows through 0 -> 3 -> 1 -> 0 and updates all row data", (t) => {
-    for (const method of ["_createBannerItem", "_createHeaderItem"]) {
-        t.mock.method(CodexMeterPopupMenu.prototype, method, () => ({}));
-    }
-    const menu = new CodexMeterPopupMenu({});
-    const items = [];
-    menu.addToMenu({
-        box: { add_style_class_name() {} },
-        addMenuItem(item, position = items.length) {
-            items.splice(position, 0, item);
-            if (item.destroy) {
-                const destroy = item.destroy.bind(item);
-                item.destroy = () => {
-                    items.splice(items.indexOf(item), 1);
-                    destroy();
-                };
-            }
-        },
-    });
+test("reconciles usage rows through 0 -> 3 -> 1 -> 0 and updates all row data", () => {
+    const { menu, nativeMenu } = attachedMenu();
+    const items = nativeMenu.children;
     const fixedItems = [...items];
     assert.deepEqual(menu.usageItems, []);
     menu.syncBars();
@@ -475,11 +478,8 @@ test("reconciles usage rows through 0 -> 3 -> 1 -> 0 and updates all row data", 
     );
 });
 
-test("popup constrains its width independently of pace text and visible content", async () => {
-    const { NativeMenu } = await import(stubUrl);
-    const nativeMenu = new NativeMenu();
-    const menu = new CodexMeterPopupMenu({});
-    menu.addToMenu(nativeMenu);
+test("popup constrains its width independently of pace text and visible content", () => {
+    const { menu, nativeMenu } = attachedMenu();
     const stylesheet = readFileSync(new URL("../src/stylesheet.css", import.meta.url), "utf8");
     assert.match(stylesheet, /\.cx-popup-menu\s*\{\s*width:\s*28em;/);
     assert.match(stylesheet, /\.cx-usage-prediction\s*\{\s*text-align:\s*left;/);
@@ -505,8 +505,7 @@ test("popup constrains its width independently of pace text and visible content"
         );
         for (const item of menu.usageItems) {
             for (const label of [item.predictionLabel, item.resetLabel]) {
-                assert.equal(label.clutter_text.line_wrap, true);
-                assert.equal(label.clutter_text.ellipsize, 0);
+                assertWrappingLabel(label);
             }
         }
         assertFixedWidth();
@@ -536,7 +535,7 @@ test("banners preserve expansion defaults and user toggles across detail updates
             assert.equal(expander.icon_name, expanded ? "pan-down-symbolic" : "pan-end-symbolic");
             assert.equal(
                 heading.accessible_name,
-                `${expanded ? "Hide" : "Show"} ${item.titleLabel.text.toLowerCase()} details`,
+                `${expanded ? "Hide" : "Show"} ${item.visible ? title.toLowerCase() : ""} details`,
             );
         };
 
@@ -549,6 +548,7 @@ test("banners preserve expansion defaults and user toggles across detail updates
 
         update("First details");
         assert.equal(item.visible, true);
+        assert.equal(item.titleLabel.text, title);
         assert.equal(message.text, "First details");
         assert.equal(expander.visible, true);
         assert.equal(heading.reactive, true);
@@ -594,8 +594,13 @@ test("one status banner switches severity, resets expansion, and clears", () => 
         menu.setStatus({ severity, title: "Status", message: "Same details" });
         assert.equal(item.messageLabel.visible, !isError);
     }
+    menu.setStatus({ title: "Title only" });
+    assert.equal(item.visible, true);
+    assert.equal(item.titleLabel.text, "Title only");
+    assert.equal(item.messageLabel.visible, false);
     for (const message of [null, "", undefined]) {
         menu.setStatus({ message });
+        assert.equal(item.titleLabel.text, "");
         assert.equal(item.visible, false);
         assert.equal(item.messageLabel.visible, false);
     }
@@ -612,11 +617,15 @@ test("setStatus never writes view-model-owned usage or trend visibility", () => 
                         set: () =>
                             assert.fail("setStatus must not write usage or trend visibility"),
                     });
-                menu.usageItems = Array.from({ length: rowCount }, () => actor(rowVisible));
+                const usageItems = Array.from({ length: rowCount }, () => actor(rowVisible));
+                const usageRows = [...usageItems];
+                menu.usageItems = usageItems;
                 menu.trendItem = actor(trendVisible);
                 for (const severity of ["error", "warning"]) {
                     for (const message of ["Unable to refresh", null, ""]) {
                         menu.setStatus({ severity, message });
+                        assert.equal(menu.usageItems, usageItems);
+                        assert.deepEqual(menu.usageItems, usageRows);
                         for (const item of menu.usageItems) assert.equal(item.visible, rowVisible);
                         assert.equal(menu.trendItem.visible, trendVisible);
                     }
@@ -628,17 +637,11 @@ test("setStatus never writes view-model-owned usage or trend visibility", () => 
 
 test("noninteractive header precedes usage and activity, then banked resets, status banner, and footer", () => {
     const calls = [];
-    const menu = new CodexMeterPopupMenu({
+    const { menu, nativeMenu } = attachedMenu({
         onRefresh: () => calls.push("refresh"),
-
         onOpenPreferences: () => calls.push("preferences"),
     });
-    const items = [];
-    menu.addToMenu({
-        box: { add_style_class_name() {} },
-        addMenuItem: (item) => items.push(item),
-        close() {},
-    });
+    const items = nativeMenu.children;
     assert.deepEqual(items, [
         menu.headerItem,
         menu.loadingItem,
@@ -687,27 +690,20 @@ test("noninteractive header precedes usage and activity, then banked resets, sta
     submenu.open();
     assert.deepEqual(calls, ["refresh", "preferences"], "submenu expansion has no fetch trigger");
     menu.setRefreshing(true);
-    assert.equal(menu.refreshButton.reactive, false);
-    assert.equal(menu.footerItem.statusLabel.text, "Refreshing…");
+    assertRefreshState(menu, "Refreshing…", false);
     menu.setRefreshing(false);
-    assert.equal(menu.refreshButton.reactive, true);
-    assert.equal(menu.footerItem.statusLabel.text, "Not refreshed yet");
+    assertRefreshState(menu, "Not refreshed yet", true);
 });
 
 test("native mouse and keyboard Refresh activation stays open; other actions still close", async () => {
-    const { NativeMenu } = await import(stubUrl);
     for (const input of ["mouse", "Return", "space"]) {
-        const nativeMenu = new NativeMenu();
         const calls = [];
-        let finishRefresh;
-        const pending = new Promise((resolve) => {
-            finishRefresh = resolve;
-        });
-        const menu = new CodexMeterPopupMenu({
+        const refresh = Promise.withResolvers();
+        const { menu, nativeMenu } = attachedMenu({
             onRefresh: () => {
                 calls.push("refresh");
                 menu.setRefreshing(true);
-                void pending.then(() => menu.setRefreshing(false));
+                void refresh.promise.then(() => menu.setRefreshing(false));
             },
             onOpenPreferences: () => {
                 calls.push("preferences");
@@ -715,7 +711,6 @@ test("native mouse and keyboard Refresh activation stays open; other actions sti
             },
             onRedeemBankedReset: (id) => calls.push(id),
         });
-        menu.addToMenu(nativeMenu);
         const activate = (item) => {
             if (input === "mouse") item.click();
             else item.keyPress(input);
@@ -725,15 +720,13 @@ test("native mouse and keyboard Refresh activation stays open; other actions sti
         assert.deepEqual(calls, ["refresh"], input);
         assert.equal(nativeMenu.isOpen, true, input);
         assert.equal(nativeMenu.closeCount, 0, "must not close and reopen");
-        assert.equal(menu.footerItem.statusLabel.text, "Refreshing…");
-        assert.equal(menu.refreshButton.reactive, false);
+        assertRefreshState(menu, "Refreshing…", false);
         assert.equal(menu.refreshButton.can_focus, false);
         activate(menu.refreshButton);
         assert.deepEqual(calls, ["refresh"], "busy refresh cannot activate again");
-        finishRefresh();
-        await pending;
-        assert.equal(menu.footerItem.statusLabel.text, "Not refreshed yet");
-        assert.equal(menu.refreshButton.reactive, true);
+        refresh.resolve();
+        await refresh.promise;
+        assertRefreshState(menu, "Not refreshed yet", true);
         assert.equal(menu.refreshButton.can_focus, true);
         assert.equal(nativeMenu.isOpen, true);
 
@@ -789,34 +782,27 @@ test("refresh label tracks snapshots and restores the latest timestamp after bus
     const menu = new CodexMeterPopupMenu({});
     assert.equal(menu.footerItem.statusLabel.text, "Not refreshed yet");
     menu.setRefreshLabel("Last refreshed at 10:44");
-    assert.equal(menu.footerItem.statusLabel.text, "Last refreshed at 10:44");
-    assert.equal(menu.refreshButton.reactive, true);
+    assertRefreshState(menu, "Last refreshed at 10:44", true);
 
     menu.setRefreshing(true);
-    assert.equal(menu.footerItem.statusLabel.text, "Refreshing…");
-    assert.equal(menu.refreshButton.reactive, false);
+    assertRefreshState(menu, "Refreshing…", false);
     menu.setRefreshLabel("Last refreshed at 10:45");
-    assert.equal(menu.footerItem.statusLabel.text, "Refreshing…");
-    assert.equal(menu.refreshButton.reactive, false);
+    assertRefreshState(menu, "Refreshing…", false);
     menu.setRefreshing(false);
-    assert.equal(menu.footerItem.statusLabel.text, "Last refreshed at 10:45");
-    assert.equal(menu.refreshButton.reactive, true);
+    assertRefreshState(menu, "Last refreshed at 10:45", true);
 
     // A failed refresh leaves the last fetched snapshot's timestamp unchanged.
     menu.setRefreshing(true);
     menu.setRefreshLabel("Last refreshed at 10:45");
     menu.setRefreshing(false);
-    assert.equal(menu.footerItem.statusLabel.text, "Last refreshed at 10:45");
-    assert.equal(menu.refreshButton.reactive, true);
+    assertRefreshState(menu, "Last refreshed at 10:45", true);
 
     menu.setRefreshLabel("Not refreshed yet");
     menu.setRefreshing(true);
     menu.setRefreshLabel("Not refreshed yet");
-    assert.equal(menu.footerItem.statusLabel.text, "Refreshing…");
-    assert.equal(menu.refreshButton.reactive, false);
+    assertRefreshState(menu, "Refreshing…", false);
     menu.setRefreshing(false);
-    assert.equal(menu.footerItem.statusLabel.text, "Not refreshed yet");
-    assert.equal(menu.refreshButton.reactive, true);
+    assertRefreshState(menu, "Not refreshed yet", true);
 });
 
 test("banked resets show inventory states and disable stale or busy redemption", () => {
@@ -859,8 +845,7 @@ test("banked resets show inventory states and disable stale or busy redemption",
         if (field === "error") {
             const { label } = rows()[0];
             assert.equal(label.text, "Banked resets unavailable: Network failed");
-            assert.equal(label.clutter_text.line_wrap, true);
-            assert.equal(label.clutter_text.ellipsize, 0);
+            assertWrappingLabel(label);
         }
         if (field === "redeeming") assert.equal(rows()[0].label.text, "Redeeming reset…");
         state[field] = field === "error" ? null : false;

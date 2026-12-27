@@ -22,10 +22,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         this._extension = extension;
         this._settings = extension.getSettings();
         this._monitor = monitor;
-        this._monitor.onChange = () => {
-            this._syncLabel();
-            this._syncMenu();
-        };
+        this._monitor.onChange = () => this._sync();
         this._menuSyncId = 0;
         this._resetConfirmationDialog = null;
         this._uiCancellable = new Gio.Cancellable();
@@ -39,20 +36,8 @@ export class CodexMeterIndicator extends PanelMenu.Button {
             y_align: Clutter.ActorAlign.CENTER,
             style_class: "cx-panel-prefix",
         });
-        this._codexIcon = new St.Icon({
-            gicon: new Gio.FileIcon({
-                file: Gio.File.new_for_path(`${this._extension.path}/icons/codex-symbolic.svg`),
-            }),
-            y_align: Clutter.ActorAlign.CENTER,
-            style_class: "cx-panel-icon",
-        });
-        this._openAiIcon = new St.Icon({
-            gicon: new Gio.FileIcon({
-                file: Gio.File.new_for_path(`${this._extension.path}/icons/openai-symbolic.svg`),
-            }),
-            y_align: Clutter.ActorAlign.CENTER,
-            style_class: "cx-panel-icon",
-        });
+        this._codexIcon = this._createPanelIcon("codex");
+        this._openAiIcon = this._createPanelIcon("openai");
         this._label = new St.Label({
             text: "--",
             y_align: Clutter.ActorAlign.CENTER,
@@ -72,8 +57,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
     }
 
     start() {
-        this._syncLabel();
-        this._syncMenu();
+        this._sync();
     }
 
     destroy() {
@@ -107,12 +91,19 @@ export class CodexMeterIndicator extends PanelMenu.Button {
             onRedeemBankedReset: (creditId) => {
                 void this._confirmBankedReset(creditId);
             },
-            onOpenPreferences: () => {
-                this.menu.close();
-                this._extension.openPreferences();
-            },
+            onOpenPreferences: () => this._extension.openPreferences(),
         });
         this._popupMenu.addToMenu(this.menu);
+    }
+
+    _createPanelIcon(name) {
+        return new St.Icon({
+            gicon: new Gio.FileIcon({
+                file: Gio.File.new_for_path(`${this._extension.path}/icons/${name}-symbolic.svg`),
+            }),
+            y_align: Clutter.ActorAlign.CENTER,
+            style_class: "cx-panel-icon",
+        });
     }
 
     _createPanelBars() {
@@ -133,10 +124,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
                 void this._monitor.refreshOnMenuOpen();
             }
         });
-        this._settingsChangedId = this._settings.connect("changed", () => {
-            this._syncLabel();
-            this._syncMenu();
-        });
+        this._settingsChangedId = this._settings.connect("changed", () => this._sync());
     }
 
     _refreshManually() {
@@ -178,29 +166,43 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         if (!credit) return;
         this.menu.close();
         let dialog = null;
-        const clearDialog = () => {
-            if (this._resetConfirmationDialog === dialog) this._resetConfirmationDialog = null;
+        let resolved = false;
+        const canResolve = () =>
+            !resolved && !cancellable.is_cancelled() && this._resetConfirmationDialog === dialog;
+        const releaseReservation = () => {
+            if (!canResolve()) return;
+            resolved = true;
+            monitor.cancelBankedResetPreparation();
         };
         const { snapshot, bankedResetSkipMinutes } = monitor.state;
         dialog = showBankedResetConfirmation(credit, {
             quotas: snapshot?.quotas,
             skipMinutesByWindow: bankedResetSkipMinutes,
             onConfirm: () => {
-                if (cancellable.is_cancelled() || this._resetConfirmationDialog !== dialog) return;
+                if (!canResolve()) return;
+                resolved = true;
                 void this._redeemBankedReset(credit.id);
             },
-            onCancel: () => {
-                if (cancellable.is_cancelled() || this._resetConfirmationDialog !== dialog) return;
-                this._monitor.cancelBankedResetPreparation();
-            },
+            onCancel: releaseReservation,
         });
         this._resetConfirmationDialog = dialog;
-        if (dialog) dialog.connect("destroy", clearDialog);
-        else this._monitor.cancelBankedResetPreparation();
+        if (dialog) {
+            dialog.connect("destroy", () => {
+                releaseReservation();
+                if (this._resetConfirmationDialog === dialog) this._resetConfirmationDialog = null;
+            });
+        } else {
+            monitor.cancelBankedResetPreparation();
+        }
     }
 
-    _syncLabel() {
+    _sync() {
         const settings = readSettings(this._settings);
+        this._syncLabel(settings);
+        this._syncMenu(settings);
+    }
+
+    _syncLabel(settings = readSettings(this._settings)) {
         const { snapshot, errorMessage, prediction } = this._monitor.state;
         const viewModel = createPanelBarViewModel(settings, snapshot, errorMessage, prediction);
         this.get_accessible().set_description(viewModel.accessibleDescription);
@@ -216,11 +218,7 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         for (let index = 0; index < barCount; index += 1) {
             const bar = this._panelUsageBars[index];
             bar.actor.set_style(barCount > 1 ? `height: ${0.52 / barCount}em;` : null);
-            bar.update({
-                percentValue: viewModel.bars[index].percentValue,
-                displayPercentValue: viewModel.bars[index].displayPercentValue,
-                colorStyleClass: viewModel.bars[index].colorStyleClass,
-            });
+            bar.update(viewModel.bars[index]);
         }
         // Keep the two-bar stack's total spacing as the collection grows.
         this._panelBars.set_style(barCount > 2 ? `spacing: ${3 / (barCount - 1)}px;` : null);
@@ -253,12 +251,12 @@ export class CodexMeterIndicator extends PanelMenu.Button {
         this._openAiIcon.visible = !showRing && settings.topPanelIndicatorIcon === "openai";
     }
 
-    _syncMenu() {
+    _syncMenu(settings = null) {
         if (!this.menu.isOpen) return;
         const { snapshot, prediction, history, errorMessage, cachedFailureMessage } =
             this._monitor.state;
         const viewModel = createMenuViewModel(
-            readSettings(this._settings),
+            settings ?? readSettings(this._settings),
             snapshot,
             prediction,
             history,

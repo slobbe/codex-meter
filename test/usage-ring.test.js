@@ -63,8 +63,14 @@ test("ring paints first quota up the left and second up the right from six o'clo
         assert.equal(area.visible, true);
         assert.equal(area.queued, true);
         area.repaint();
+        assert.deepEqual(
+            area.calls
+                .filter(([name]) => ["arc", "arcNegative", "stroke"].includes(name))
+                .map(([name]) => name),
+            [method, "stroke", method, "stroke"],
+            "stroke the track and fill separately, using the same direction",
+        );
         const arcs = area.calls.filter(([name]) => name === method);
-        assert.equal(arcs.length, 2, "background track and usage fill");
         const [, x, y, radius, start, end] = arcs[0];
         assert.equal(x, 13);
         assert.equal(y, 13);
@@ -72,6 +78,7 @@ test("ring paints first quota up the left and second up the right from six o'clo
         const direction = index === 0 ? 1 : -1;
         closeTo(start, Math.PI / 2 + direction * 0.08);
         closeTo(end, Math.PI / 2 + direction * (Math.PI - 0.08));
+        assert.deepEqual(arcs[1].slice(0, 5), arcs[0].slice(0, 5));
         closeTo(arcs[1][5] - start, (end - start) * fraction);
         assert.deepEqual(area.calls.at(-1), ["$dispose"]);
         assert.deepEqual(
@@ -107,7 +114,16 @@ test("ring handles zero, full, single and absent quotas without stale fill or co
     const [left, right] = ring.actor.children;
     left.repaint();
     right.repaint();
-    assert.equal(left.calls.filter(([name]) => name === "arc").length, 1);
+    const drawingCalls = (area) =>
+        area.calls.filter(([name]) => ["arc", "arcNegative", "stroke"].includes(name));
+    assert.deepEqual(
+        drawingCalls(left).map(([name]) => name),
+        ["arc", "stroke"],
+    );
+    assert.deepEqual(
+        drawingCalls(right).map(([name]) => name),
+        ["arcNegative", "stroke", "arcNegative", "stroke"],
+    );
     const arcs = right.calls.filter(([name]) => name === "arcNegative");
     assert.deepEqual(arcs[0], arcs[1], "100% fills the whole half, not the full circle");
     assert.ok(left.classes.has("cx-color-exhausted"));

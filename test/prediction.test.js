@@ -131,6 +131,29 @@ test("missing, invalid, duplicate, and out-of-order readings do not change the b
     expectTime(poll(1200, 40), 4800);
 });
 
+test("reports exhaustion when usage reaches 100 in the same second", () => {
+    const poll = observations();
+    assert.deepEqual(poll(0, 99), unknown);
+    const exhausted = { trend: "limit reached", estimatedLimitAt: null };
+    assert.deepEqual(poll(0, 100), exhausted);
+    assert.deepEqual(poll(0, 100), exhausted);
+});
+
+test("same-second exhaustion does not replace the timed forecast baseline", () => {
+    const poll = observations();
+    poll(0, 20);
+    expectTime(poll(600, 30), 4800);
+    assert.deepEqual(poll(600, 100), { trend: "limit reached", estimatedLimitAt: null });
+    expectTime(poll(1200, 40), 4800);
+});
+
+test("rejects an exhausted reading with a negative UNIX timestamp", () => {
+    assert.deepEqual(
+        observations()(-start - 1, 100, { resetAt: 600, resetAfterSeconds: 601 }),
+        unknown,
+    );
+});
+
 test("reports exhaustion immediately, and considers exhaustion at or after reset safe", () => {
     assert.deepEqual(observations()(0, 100), { trend: "limit reached", estimatedLimitAt: null });
     for (const resetAt of [start + 5999, start + 6000, start + 6001]) {

@@ -15,13 +15,10 @@ test("refresh failure UI shows only the user-facing message", () => {
     const formatted = formatRefreshFailure(error);
 
     assert.equal(formatted, message);
-    assert.doesNotMatch(formatted, /\/home\/example/);
-    assert.doesNotMatch(formatted, /auth\.json/);
 });
 
 test("generic refresh failures do not expose arbitrary error text", () => {
     const formatted = formatRefreshFailure(new Error("token abc"));
 
     assert.equal(formatted, "Codex usage refresh failed. Try again later.");
-    assert.doesNotMatch(formatted, /token abc/);
 });

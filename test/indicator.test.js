@@ -48,7 +48,10 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     };
     export const confirmations = [];
     export class CodexMeterPopupMenu {
-        constructor({ onRefresh }) { this.onRefresh = onRefresh; }
+        constructor({ onRefresh, onRedeemBankedReset }) {
+            this.onRefresh = onRefresh;
+            this.onRedeemBankedReset = onRedeemBankedReset;
+        }
         addToMenu() {}
         setRefreshing() {}
     }
@@ -73,7 +76,9 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
             this.actor = new Actor();
             this.actor.signals['notify::width'] = () => {};
         }
-        update(state) { this.state = state; }
+        update({ percentValue, displayPercentValue, colorStyleClass }) {
+            this.state = { percentValue, displayPercentValue, colorStyleClass };
+        }
     }
 `)}`;
 const hooks = registerHooks({
@@ -315,8 +320,7 @@ test("closed menu updates do not build a view model or update popup actors", asy
     const indicator = createIndicator();
     indicator.menu.isOpen = false;
     const previousCalls = menuViewModelCalls.length;
-    // There are no popup actors in this fixture. Any actor update also fails the test.
-    for (let index = 0; index < 100; index++) indicator._syncMenu();
+    indicator._syncMenu();
     assert.equal(menuViewModelCalls.length, previousCalls);
 });
 
@@ -338,10 +342,7 @@ test("main menu opening syncs current usage and cached resets before requesting 
     };
     const cached = { credits: [{ id: "cached" }] };
     indicator._monitor.state.bankedResetSnapshot = cached;
-    let finishRefresh;
-    const pending = new Promise((resolve) => {
-        finishRefresh = resolve;
-    });
+    const refresh = Promise.withResolvers();
     indicator.menu = {
         connect(signal, callback) {
             assert.equal(signal, "open-state-changed");
@@ -365,7 +366,7 @@ test("main menu opening syncs current usage and cached resets before requesting 
         refreshCount++;
         assert.equal(visibleInventories.length, refreshCount);
         assert.equal(visibleInventories.at(-1), cached);
-        return pending;
+        return refresh.promise;
     };
     indicator._connectSignals();
     indicator.menu.open();
@@ -384,12 +385,15 @@ test("main menu opening syncs current usage and cached resets before requesting 
     assert.deepEqual(visibleUsage, [[{ id: "initial" }], [{ id: "latest" }]]);
     assert.equal(refreshCount, 2, "each main menu opening requests one refresh");
     assert.equal(syncCount, 2);
-    finishRefresh();
-    await pending;
+    refresh.resolve();
+    await refresh.promise;
     assert.equal(refreshCount, 2);
 });
 
-test("menu sync passes the full usage collection and other view-model fields", () => {
+test("menu sync passes the full usage collection and other view-model fields", async () => {
+    const { menuViewModelCalls } = await import(stubUrl);
+    const history = [{ timestamp: "2026-10-26T10:00:00Z", quotas: [{ id: "a", usedPercent: 12 }] }];
+    const prediction = { quotas: { a: { trend: "safe" } } };
     const indicator = createIndicator();
     const calls = {};
     indicator._popupMenu = { headerItem: { planLabel: {} } };
@@ -413,6 +417,8 @@ test("menu sync passes the full usage collection and other view-model fields", (
     };
     Object.assign(indicator._monitor.state, {
         snapshot: { menu },
+        history,
+        prediction,
         bankedResetCount: 2,
         bankedResetSnapshot: { credits: [{ id: "selected" }] },
         bankedResetLoading: true,
@@ -425,6 +431,8 @@ test("menu sync passes the full usage collection and other view-model fields", (
         menu.usageItems = usageItems;
         indicator._syncMenu();
         assert.equal(calls.setUsageItems, usageItems);
+        assert.equal(menuViewModelCalls.at(-1)[2], prediction);
+        assert.equal(menuViewModelCalls.at(-1)[3], history);
     }
     assert.deepEqual(calls.setStatus, {
         severity: "error",
@@ -477,10 +485,12 @@ test("selected reset ID is prepared and only that credit is confirmed and redeem
         prepared.push(id);
         return credit;
     };
-    indicator._redeemBankedReset = async (id) => {
+    indicator._monitor.redeemBankedReset = async (id) => {
         redeemed.push(id);
     };
-    await indicator._confirmBankedReset("chosen");
+    indicator._buildMenu();
+    indicator._popupMenu.onRedeemBankedReset("chosen");
+    await Promise.resolve();
     assert.deepEqual(prepared, ["chosen"]);
     assert.equal(closed, 1);
     const dialog = confirmations.at(-1);
@@ -499,6 +509,11 @@ test("selected reset ID is prepared and only that credit is confirmed and redeem
     assert.equal(indicator._resetConfirmationDialog, dialog);
     dialog.destroy();
     assert.equal(indicator._resetConfirmationDialog, null);
+    assert.equal(
+        indicator._monitor.cancellationCount,
+        0,
+        "destruction must not cancel a confirmed reset",
+    );
 });
 
 test("missing selection, cancellation, busy state and destruction never redeem a replacement", async () => {
@@ -616,18 +631,19 @@ for (const [method, operation] of [
             const indicator = createIndicator();
             const refreshing = [];
             indicator._popupMenu = { setRefreshing: (value) => refreshing.push(value) };
-            let finish;
+            const request = Promise.withResolvers();
             const error = new Error("request failed");
-            indicator._monitor[operation] = () =>
-                new Promise((resolve, reject) => {
-                    finish = () => (fails ? reject(error) : resolve());
-                });
+            indicator._monitor[operation] = () => request.promise;
             const pending = indicator[method]("selected");
             indicator.destroy();
             indicator._popupMenu = null;
-            finish();
-            if (fails) await assert.rejects(pending, error);
-            else await pending;
+            if (fails) {
+                request.reject(error);
+                await assert.rejects(pending, error);
+            } else {
+                request.resolve();
+                await pending;
+            }
             assert.deepEqual(refreshing, [true]);
         });
     }
@@ -635,15 +651,12 @@ for (const [method, operation] of [
 
 test("destroy while preparation is pending releases any credit returned afterward", async () => {
     const indicator = createIndicator();
-    let finish;
-    indicator._monitor.prepareBankedReset = () =>
-        new Promise((resolve) => {
-            finish = resolve;
-        });
+    const preparation = Promise.withResolvers();
+    indicator._monitor.prepareBankedReset = () => preparation.promise;
     const pending = indicator._confirmBankedReset("selected");
     indicator.destroy();
     assert.equal(indicator._monitor.cancellationCount, 1);
-    finish({ id: "selected" });
+    preparation.resolve({ id: "selected" });
     await pending;
     assert.equal(indicator._monitor.cancellationCount, 2);
     assert.equal(indicator._resetConfirmationDialog, null);

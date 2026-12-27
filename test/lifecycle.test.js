@@ -29,6 +29,7 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const isCancellationError = error => error instanceof CancellationError;
     export const isNotFoundError = () => false;
     export const callAsync = () => { throw new Error('Unexpected alias history I/O'); };
+    export const queryIfExists = callAsync;
     export const refreshCodexUsage = options => io.fetch(options);
     export const readSnapshot = cancellable => io.cacheRead(cancellable);
     export const writeSnapshot = (snapshot, cancellable) => io.cacheWrite(cancellable);
@@ -36,6 +37,8 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const appendHistoryRow = (row, path, cancellable) => io.append(cancellable);
     export const rewriteHistory = (rows, path, cancellable) => io.rewrite(cancellable);
     export const MAX_HISTORY_ENTRIES = 25_000;
+    export const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+    export const compareHistoryTimestamps = (left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp);
     export const normalizeHistoryEntry = row => row;
     export const hasSameQuotaValues = () => false;
     export const toHistoryEntry = snapshot => snapshot;
@@ -58,7 +61,14 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const isCodexError = () => false;
     export const formatRefreshFailure = () => 'Refresh failed';
     export const listCodexBankedResets = () => {};
-    export const redeemCodexBankedReset = (id, options) => io.redeem(options);
+    export async function redeemCodexBankedReset(id, options) {
+        await io.preflight(options);
+        options.cancellable.set_error_if_cancelled();
+        options.consumeCancellable.set_error_if_cancelled();
+        if (options.isEligible?.() === false) return;
+        if (options.onDispatch?.() === false) throw new Error('Account changed');
+        return io.redeem(id, options);
+    }
     export class BankedResetRedemptionError extends Error {}
     export const selectCreditExpiringWithin = credits => credits[0];
     export const selectCreditToRedeem = credits => credits[0];
@@ -87,59 +97,69 @@ try {
     hooks.deregister();
 }
 
+function observeMonitor(settings = { connect() {}, disconnect() {} }, options) {
+    const notifications = [];
+    const monitor = new CodexMonitor(
+        settings,
+        (message) => notifications.push(message),
+        undefined,
+        undefined,
+        options,
+    );
+    return { monitor, notifications };
+}
+
 for (const action of ["stop", "toggle off"]) {
-    test(`${action} cancels auto-apply and prevents redemption follow-up work`, async () => {
+    test(`${action} during auto-apply ${action === "stop" ? "consume" : "preflight"} prevents follow-up work`, async () => {
         const callbacks = new Map();
-        const notifications = [];
-        const monitor = new CodexMonitor(
-            {
-                connect(signal, callback) {
-                    callbacks.set(signal, callback);
-                },
-                disconnect() {},
-                get_boolean() {
-                    return false;
-                },
+        const { monitor, notifications } = observeMonitor({
+            connect(signal, callback) {
+                callbacks.set(signal, callback);
             },
-            (message) => notifications.push(message),
-        );
+            disconnect() {},
+            get_boolean() {
+                return false;
+            },
+        });
         monitor._autoApplyBankedReset = true;
         monitor._accountCredentials = stubs.credentials;
         const cancellable = new stubs.Cancellable();
         monitor._autoApplyBankedResetCancellable = cancellable;
-        const result = deferred();
-        let redemptions = 0;
-        stubs.io.redeem = (options) => {
-            redemptions++;
-            assert.equal(options.cancellable, cancellable);
-            assert.equal(options.credentials, stubs.credentials);
+        const result = Promise.withResolvers();
+        const entered = Promise.withResolvers();
+        const credit = { id: "credit", status: "available" };
+        monitor._bankedResetSnapshot = { credits: [credit] };
+        const redemptions = [];
+        stubs.io.preflight = (options) => {
+            if (action !== "toggle off") return;
+            entered.resolve(options);
+            return result.promise;
+        };
+        stubs.io.redeem = (id, options) => {
+            redemptions.push(id);
+            entered.resolve(options);
             return result.promise;
         };
         let followUps = 0;
         monitor.refreshUsage = monitor.refreshBankedResets = async () => followUps++;
-        const pending = monitor._autoRedeemBankedReset(
-            [{ id: "credit" }],
-            stubs.credentials,
-            cancellable,
-        );
-        assert.equal(redemptions, 1);
-        if (action === "stop") monitor.stop();
-        else callbacks.get("changed::auto-apply")();
+        const pending = monitor._autoRedeemBankedReset([credit], stubs.credentials, cancellable);
+        const options = await entered.promise;
+        assert.equal(options.cancellable, cancellable);
+        assert.equal(options.credentials, stubs.credentials);
+        assert.equal(typeof options.onDispatch, "function");
+        if (action === "stop") {
+            assert.equal(monitor._dispatchedVerifiedConsume, true);
+            monitor.stop();
+        } else callbacks.get("changed::auto-apply")();
         assert.equal(cancellable.is_cancelled(), true);
+        assert.equal(options.consumeCancellable.is_cancelled(), action === "stop");
         result.resolve();
         await pending;
+        assert.deepEqual(redemptions, action === "stop" ? [credit.id] : []);
         assert.equal(followUps, 0);
         assert.deepEqual(notifications, []);
         monitor.stop();
     });
-}
-
-function deferred() {
-    let resolve;
-    const promise = new Promise((yes) => {
-        resolve = yes;
-    });
-    return { promise, resolve };
 }
 
 function ioResult(name, stage) {
@@ -154,9 +174,10 @@ function ioResult(name, stage) {
 
 for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append", "rewrite"]) {
     test(`stop during ${stage} cancels its I/O and prevents subsequent stages`, async () => {
-        const entered = deferred();
-        const result = deferred();
+        const entered = Promise.withResolvers();
+        const result = Promise.withResolvers();
         const events = [];
+        const cancellables = [];
         let activeCancellable;
         for (const name of [
             "cacheRead",
@@ -169,10 +190,7 @@ for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append"
             stubs.io[name] = async (argument) => {
                 events.push(name);
                 const cancellable = name === "fetch" ? argument.cancellable : argument;
-                assert.ok(
-                    cancellable instanceof stubs.Cancellable,
-                    `${name} receives cancellation`,
-                );
+                cancellables.push([name, cancellable]);
                 if (name === stage) {
                     activeCancellable = cancellable;
                     entered.resolve();
@@ -182,7 +200,7 @@ for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append"
             };
         }
 
-        const monitor = new CodexMonitor({ connect() {}, disconnect() {} }, assert.fail);
+        const { monitor, notifications } = observeMonitor();
         let changes = 0;
         monitor.onChange = () => changes++;
         let pending;
@@ -201,6 +219,10 @@ for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append"
         result.resolve();
         await pending;
         assert.deepEqual(events, beforeStop);
+        for (const [name, cancellable] of cancellables) {
+            assert.ok(cancellable instanceof stubs.Cancellable, `${name} receives cancellation`);
+        }
+        assert.deepEqual(notifications, []);
         assert.equal(changes, 0);
         assert.equal(monitor.state.errorMessage, null);
         assert.equal(monitor.state.snapshot, null);
@@ -209,8 +231,8 @@ for (const stage of ["cacheRead", "fetch", "cacheWrite", "historyRead", "append"
 }
 
 test("rapid re-enable waits for an interrupted append and drops queued history work", async () => {
-    const entered = deferred();
-    const closed = deferred();
+    const entered = Promise.withResolvers();
+    const closed = Promise.withResolvers();
     let reads = 0;
     stubs.io.fetch = async () => ioResult("fetch");
     stubs.io.historyRead = async () => {
@@ -223,15 +245,7 @@ test("rapid re-enable waits for an interrupted append and drops queued history w
         cancellable.set_error_if_cancelled();
     };
     const historyAccess = new HistoryAccess();
-    const monitor = new CodexMonitor(
-        { connect() {}, disconnect() {} },
-        assert.fail,
-        undefined,
-        undefined,
-        {
-            historyAccess,
-        },
-    );
+    const { monitor, notifications } = observeMonitor(undefined, { historyAccess });
     const pending = monitor.refreshUsage();
     await entered.promise;
     const queued = new UsageService(undefined, historyAccess).readHistory({
@@ -247,6 +261,7 @@ test("rapid re-enable waits for an interrupted append and drops queued history w
     closed.resolve();
     await Promise.all([pending, cancelled, restarted]);
     assert.equal(reads, 2, "only the new generation reads the file");
+    assert.deepEqual(notifications, []);
 });
 
 for (const stage of ["cacheWrite", "historyRead", "append", "rewrite"]) {

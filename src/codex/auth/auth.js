@@ -1,10 +1,14 @@
 import { _ } from "../../i18n.js";
-import Gio from "gi://Gio";
+
 import GLib from "gi://GLib";
-import { isCancellationError, readJsonFile } from "../../io/files.js";
+import { isCancellationError, isNotFoundError, readJsonFile } from "../../io/files.js";
 import { DEFAULT_CREDENTIALS_PATH } from "../../preferences/settings.js";
 import { CodexError } from "../error.js";
-import { parseCodexAccessToken, parseCodexAccountId } from "./auth-parser.js";
+import {
+    normalizeCodexAccountId,
+    parseCodexAccessToken,
+    parseCodexAccountId,
+} from "./auth-parser.js";
 
 export function resolveCredentialsPath(path = DEFAULT_CREDENTIALS_PATH) {
     return path.startsWith("~/")
@@ -20,11 +24,8 @@ export async function getCodexCredentials(
     const auth = await readCodexAuth(resolveCredentialsPath(credentialsPath), cancellable);
     cancellable?.set_error_if_cancelled();
     const accessToken = parseCodexAccessToken(auth);
-    if (
-        typeof accessToken !== "string" ||
-        accessToken.trim().length === 0 ||
-        /\s/.test(accessToken.trim())
-    ) {
+    const token = typeof accessToken === "string" ? accessToken.trim() : "";
+    if (!token || /[\s\p{Cc}]/u.test(token)) {
         throw new CodexError(
             "missing-auth",
             _(
@@ -33,13 +34,11 @@ export async function getCodexCredentials(
             "Codex auth data does not contain a valid access token",
         );
     }
-    const token = accessToken.trim();
+
     const configuredAccount = parseCodexAccountId(auth);
     const claims = readAccessTokenClaims(token);
     const account = claims?.["https://api.openai.com/auth"];
-    const tokenAccount = parseCodexAccountId({
-        tokens: { account_id: account?.chatgpt_account_id },
-    });
+    const tokenAccount = normalizeCodexAccountId(account?.chatgpt_account_id);
     if (tokenAccount && configuredAccount && tokenAccount !== configuredAccount) {
         throw new CodexError(
             "missing-auth",
@@ -130,11 +129,7 @@ async function readCodexAuth(path, cancellable) {
                 `Codex auth file at "${path}" contains invalid JSON`,
             );
         }
-        if (
-            error instanceof Error &&
-            error.cause instanceof GLib.Error &&
-            error.cause.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND)
-        ) {
+        if (error instanceof Error && isNotFoundError(error.cause)) {
             throw new CodexError(
                 "missing-auth",
                 _(

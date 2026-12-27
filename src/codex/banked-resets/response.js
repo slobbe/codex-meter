@@ -33,6 +33,7 @@ export function toListResponse(response) {
         throwUnexpected("credits is missing or not an array");
     }
 
+    const creditIds = new Set();
     for (const [index, credit] of response.credits.entries()) {
         if (!isObject(credit)) {
             throwUnexpected(`credits[${index}] is not an object`);
@@ -41,6 +42,11 @@ export function toListResponse(response) {
         if (typeof credit.id !== "string" || credit.id.trim().length === 0) {
             throwUnexpected(`credits[${index}].id is missing or not a non-empty string`);
         }
+
+        if (creditIds.has(credit.id)) {
+            throwUnexpected(`credits[${index}].id is duplicated`);
+        }
+        creditIds.add(credit.id);
 
         if (typeof credit.status !== "string") {
             throwUnexpected(`credits[${index}].status is missing or not a string`);

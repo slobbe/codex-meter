@@ -21,7 +21,7 @@ export function isNotFoundError(error) {
     return isIoError(error, Gio.IOErrorEnum.NOT_FOUND);
 }
 
-async function queryIfExists(file, attributes, flags, cancellable) {
+export async function queryIfExists(file, attributes, flags, cancellable) {
     try {
         return await callAsync(
             file,

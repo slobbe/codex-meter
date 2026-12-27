@@ -20,6 +20,8 @@ const sessionQuota = {
     resetAt: 1_700_014_400,
 };
 
+const weeklyQuota = { id: "weekly", label: "Week", limitWindowSeconds: 604_800 };
+
 test("menu and panel add IDs only to duplicate quota labels", () => {
     const snapshot = {
         quotas: [
@@ -619,47 +621,52 @@ test("counts down to the reset timestamp and stops at zero", (t) => {
     assert.equal(formatReset({ ...quota, resetAfterSeconds: 600 }), `resets in 0m\n(${absolute})`);
 });
 
-test("formats reached limits explicitly", () => {
-    assert.equal(
-        formatLimitPrediction({ trend: "limit reached", estimatedLimitAt: null }, sessionQuota),
-        "Quota exhausted",
-    );
-});
-
-test("formats safe limits actionably", () => {
-    assert.equal(
-        formatLimitPrediction({ trend: "safe", estimatedLimitAt: null }, sessionQuota),
-        "At this pace: lasts until reset",
-    );
-});
-
-test("keeps unknown predictions blank", () => {
-    assert.equal(
-        formatLimitPrediction({ trend: "unknown", estimatedLimitAt: null }, sessionQuota),
-        "",
-    );
-});
-
-test("formats unsafe predictions relative to reset", () => {
-    assert.equal(
-        formatLimitPrediction(
-            { trend: "unsafe", estimatedLimitAt: sessionQuota.resetAt - 7_200 },
-            sessionQuota,
-        ),
-        "At this pace: runs out ~2h early",
-    );
-});
-
-test("formats unsafe predictions without a reset relative to now", (t) => {
-    t.mock.method(Date, "now", () => 1_700_000_000_000);
-    for (const [estimatedLimitAt, expected] of [
+for (const { name, trend, estimatedLimitAt, quota, expected } of [
+    {
+        name: "formats reached limits explicitly",
+        trend: "limit reached",
+        estimatedLimitAt: null,
+        quota: sessionQuota,
+        expected: "Quota exhausted",
+    },
+    {
+        name: "formats safe limits actionably",
+        trend: "safe",
+        estimatedLimitAt: null,
+        quota: sessionQuota,
+        expected: "At this pace: lasts until reset",
+    },
+    {
+        name: "keeps unknown predictions blank",
+        trend: "unknown",
+        estimatedLimitAt: null,
+        quota: sessionQuota,
+        expected: "",
+    },
+    {
+        name: "formats unsafe predictions relative to reset",
+        trend: "unsafe",
+        estimatedLimitAt: sessionQuota.resetAt - 7_200,
+        quota: sessionQuota,
+        expected: "At this pace: runs out ~2h early",
+    },
+    ...[
         [1_700_009_000, "At this pace: runs out in ~2h 30m"],
         [1_700_007_200, "At this pace: runs out in ~2h"],
         [1_700_086_460, "At this pace: runs out in ~1d"],
-    ]) {
-        assert.equal(formatLimitPrediction({ trend: "unsafe", estimatedLimitAt }, {}), expected);
-    }
-});
+    ].map(([estimatedLimitAt, expected]) => ({
+        name: `formats unsafe prediction without a reset at ${estimatedLimitAt}`,
+        trend: "unsafe",
+        estimatedLimitAt,
+        quota: {},
+        expected,
+    })),
+]) {
+    test(name, (t) => {
+        t.mock.method(Date, "now", () => 1_700_000_000_000);
+        assert.equal(formatLimitPrediction({ trend, estimatedLimitAt }, quota), expected);
+    });
+}
 
 test("shows a single weekly quota without placeholder rows or bars", (t) => {
     t.mock.method(Date, "now", () => 1_700_000_000_000);
@@ -672,10 +679,8 @@ test("shows a single weekly quota without placeholder rows or bars", (t) => {
         planType: "plus",
         quotas: [
             {
-                id: "weekly",
-                label: "Week",
+                ...weeklyQuota,
                 usedPercent: 12,
-                limitWindowSeconds: 604_800,
                 resetAfterSeconds: 86_400,
                 resetAt: 1_700_086_400,
             },
@@ -713,10 +718,8 @@ test("preserves complete menu rows for session only, week only, both, and neithe
         resetAfterSeconds: 14_400,
     };
     const weekly = {
-        id: "weekly",
-        label: "Week",
+        ...weeklyQuota,
         usedPercent: 25,
-        limitWindowSeconds: 604_800,
         resetAfterSeconds: 151_200,
     };
 
@@ -807,6 +810,46 @@ test("preserves unsafe prediction durations and reset overrides for each row", (
     assert.equal(menu.usageItems[1].predictionStyle, "warning");
     assert.equal(menu.usageItems[0].reset, "Session reset override");
     assert.equal(menu.usageItems[1].reset, "Week reset override");
+});
+
+test("fresh menu predictions and activity use the actual quota IDs", (t) => {
+    const now = new Date(2026, 9, 26, 10).getTime() / 1000;
+    t.mock.method(Date, "now", () => now * 1000);
+    const quotas = [
+        { id: "custom-week", usedPercent: 12, limitWindowSeconds: 604_800, resetAt: now + 86_400 },
+        {
+            id: "custom-session",
+            usedPercent: 100,
+            limitWindowSeconds: 18_000,
+            resetAt: now + 3_600,
+        },
+    ];
+    const history = [
+        {
+            timestamp: new Date((now - 1800) * 1000).toISOString(),
+            quotas: [{ id: "custom-week", usedPercent: 10 }],
+        },
+    ];
+    const menu = createMenuViewModel(
+        { percentDisplayMode: "used" },
+        { fetchedAt: now, quotas },
+        {
+            quotas: {
+                "custom-week": { trend: "safe", estimatedLimitAt: null },
+                "custom-session": { trend: "limit reached", estimatedLimitAt: null },
+            },
+        },
+        history,
+    );
+    assert.deepEqual(
+        menu.usageItems.map(({ id, prediction }) => [id, prediction]),
+        [
+            ["custom-session", "Quota exhausted"],
+            ["custom-week", "At this pace: lasts until reset"],
+        ],
+    );
+    assert.equal(menu.trend.visible, true);
+    assert.deepEqual(menu.trend.days.at(-1).cells, ["unknown", "high", "future", "future"]);
 });
 
 test("keeps cached data visible with refresh failure status", () => {

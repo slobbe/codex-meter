@@ -80,6 +80,7 @@ const actual = [
     getUsageWindowMetadata(1, true).label,
     getUsageWindowMetadata(2, true).label,
 ];
+equal(actual.length, expected.length);
 for (const [index, value] of actual.entries()) equal(value, expected[index]);
 equal(getUsageWindowMetadata(18000).label, "5 hours");
 const panel = createPanelBarViewModel(

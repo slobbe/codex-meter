@@ -3,7 +3,7 @@ import Adw from "gi://Adw";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
-import { getCodexCredentials } from "../codex/auth/auth.js";
+import { getCodexCredentials, resolveCredentialsPath } from "../codex/auth/auth.js";
 import { isCodexError } from "../codex/error.js";
 import {
     getBankedResetSkipMinutes,
@@ -16,6 +16,7 @@ import { callAsync } from "../io/async.js";
 import { formatDescription } from "./about-content.js";
 import {
     DEFAULT_CREDENTIALS_PATH,
+    isBankedResetUsageEnabled,
     migrateSettings,
     MIN_REFRESH_INTERVAL_MINUTES,
     readBankedResetSkipMinutes,
@@ -23,6 +24,7 @@ import {
     SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
     SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES,
     SETTINGS_BANKED_RESET_SKIP_MINUTES,
+    SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED,
     SETTINGS_CREDENTIALS_PATH,
     SETTINGS_PERCENT_DISPLAY_MODE,
     SETTINGS_TOP_PANEL_DISPLAY_MODE,
@@ -129,13 +131,12 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
         }
     };
 
-    const resolvePath = (path) =>
-        path.startsWith("~/") ? GLib.build_filenamev([GLib.get_home_dir(), path.slice(2)]) : path;
     const updateSensitivity = () => {
         const path = settings.get_string(SETTINGS_CREDENTIALS_PATH);
         browse.sensitive = settings.is_writable(SETTINGS_CREDENTIALS_PATH);
         reset.sensitive =
-            browse.sensitive && resolvePath(path) !== resolvePath(DEFAULT_CREDENTIALS_PATH);
+            browse.sensitive &&
+            resolveCredentialsPath(path) !== resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
     };
     const update = () => {
         clearValidation();
@@ -178,7 +179,9 @@ function createCredentialsGroup(settings, settingsSignalIds, window) {
         dialog.add_filter(filter);
         dialog.set_filter(filter);
         dialog.set_file(
-            Gio.File.new_for_path(resolvePath(settings.get_string(SETTINGS_CREDENTIALS_PATH))),
+            Gio.File.new_for_path(
+                resolveCredentialsPath(settings.get_string(SETTINGS_CREDENTIALS_PATH)),
+            ),
         );
         responseSignalId = dialog.connect("response", (chooser, response) => {
             if (closed || chooser !== dialog) return;
@@ -229,22 +232,43 @@ function createBankedResetsGroup(settings, settingsSignalIds) {
             subtitle: _("Redeem a banked reset automatically within 1 hour of expiry."),
         }),
     );
-    group.add(
-        createBoundSwitchRow({
-            settings,
-            key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-            title: _("Auto-redeem on low remaining usage"),
-            subtitle: _("Redeem below 2% remaining unless the window resets soon."),
-        }),
-    );
+    const usageKey = SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE;
+    const migratedKey = SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED;
+    const skipKey = SETTINGS_BANKED_RESET_SKIP_MINUTES;
+    const usageSwitch = new Adw.SwitchRow({
+        title: _("Auto-redeem on low remaining usage"),
+        subtitle: _("Redeem below 2% remaining unless the window resets soon."),
+    });
+    group.add(usageSwitch);
     const skipPeriods = createSkipPeriodsRow(settings, settingsSignalIds);
     group.add(skipPeriods.row);
+
+    const syncConsent = () => {
+        const enabled = isBankedResetUsageEnabled(settings);
+        usageSwitch.active = enabled;
+        usageSwitch.sensitive = settings.get_boolean(migratedKey) && settings.is_writable(usageKey);
+        skipPeriods.row.sensitive = enabled && settings.is_writable(skipKey);
+    };
+    settingsSignalIds.push(
+        settings.connect(`changed::${usageKey}`, syncConsent),
+        settings.connect(`changed::${migratedKey}`, syncConsent),
+        settings.connect(`writable-changed::${usageKey}`, syncConsent),
+        settings.connect(`writable-changed::${skipKey}`, syncConsent),
+    );
+    syncConsent();
+    const consentSignal = usageSwitch.connect("notify::active", () => {
+        if (usageSwitch.active === isBankedResetUsageEnabled(settings)) return;
+        if (!usageSwitch.sensitive || !settings.set_boolean(usageKey, usageSwitch.active)) {
+            syncConsent();
+        }
+    });
 
     const stopWatching = watchUsageWindowCache(settings, settingsSignalIds, skipPeriods.setQuotas);
     return {
         group,
         cleanup() {
             stopWatching();
+            usageSwitch.disconnect(consentSignal);
             skipPeriods.clearRows();
         },
     };
@@ -353,13 +377,6 @@ function createSkipPeriodsRow(settings, settingsSignalIds) {
         title: _("Wait for scheduled reset"),
         enable_expansion: false,
     });
-    trackEditSensitivity(
-        settings,
-        settingsSignalIds,
-        key,
-        row,
-        SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-    );
     const windowRows = [];
     let windowSignature;
     const clearRows = () => {
@@ -464,32 +481,17 @@ function createNotificationsGroup(settings, settingsSignalIds) {
             ),
         }),
     );
-    const key = SETTINGS_USAGE_NOTIFICATION_THRESHOLD;
-    const row = new Adw.SpinRow({
-        title: _("Warning threshold (% left)"),
-        subtitle: _("Warn when remaining usage reaches this threshold."),
-        adjustment: new Gtk.Adjustment({
+    group.add(
+        createBoundSpinRow(settings, settingsSignalIds, {
+            key: SETTINGS_USAGE_NOTIFICATION_THRESHOLD,
+            title: _("Warning threshold (% left)"),
+            subtitle: _("Warn when remaining usage reaches this threshold."),
             lower: 1,
             upper: 100,
-            step_increment: 1,
-            page_increment: 5,
+            clampUpper: true,
+            enabledKey: SETTINGS_USAGE_NOTIFICATIONS,
         }),
-        climb_rate: 1,
-        digits: 0,
-    });
-    const syncValue = () => {
-        row.value = settings.get_uint(key);
-    };
-    settingsSignalIds.push(settings.connect(`changed::${key}`, syncValue));
-    syncValue();
-    row.connect("notify::value", () => {
-        const value = Math.min(100, Math.max(1, Math.round(row.value)));
-        const stored = settings.get_uint(key);
-        if (row.value === stored) return;
-        if (value === stored || !settings.set_uint(key, value)) row.value = settings.get_uint(key);
-    });
-    trackEditSensitivity(settings, settingsSignalIds, key, row, SETTINGS_USAGE_NOTIFICATIONS);
-    group.add(row);
+    );
     return group;
 }
 
@@ -546,7 +548,15 @@ function createBackgroundRefreshGroup(settings, settingsSignalIds) {
     const group = new Adw.PreferencesGroup({
         title: _("Background refresh"),
     });
-    group.add(createRefreshIntervalRow(settings, settingsSignalIds));
+    group.add(
+        createBoundSpinRow(settings, settingsSignalIds, {
+            key: SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES,
+            title: _("Interval (minutes)"),
+            subtitle: _("Set to 0 to refresh manually."),
+            lower: MIN_REFRESH_INTERVAL_MINUTES,
+            upper: 30,
+        }),
+    );
     return group;
 }
 
@@ -575,13 +585,7 @@ function createBoundComboRow({ settings, settingsSignalIds, key, title, subtitle
 }
 
 function createBoundSwitchRow({ settings, key, title, subtitle }) {
-    const rowOptions = {
-        title,
-    };
-    if (subtitle !== undefined) {
-        rowOptions.subtitle = subtitle;
-    }
-    const row = new Adw.SwitchRow(rowOptions);
+    const row = new Adw.SwitchRow({ title, subtitle });
     settings.bind(key, row, "active", Gio.SettingsBindFlags.DEFAULT);
     return row;
 }
@@ -596,14 +600,17 @@ function trackEditSensitivity(settings, settingsSignalIds, key, row, enabledKey 
     update();
 }
 
-function createRefreshIntervalRow(settings, settingsSignalIds) {
-    const key = SETTINGS_BACKGROUND_REFRESH_INTERVAL_MINUTES;
+function createBoundSpinRow(
+    settings,
+    settingsSignalIds,
+    { key, title, subtitle, lower, upper, clampUpper = false, enabledKey = null },
+) {
     const row = new Adw.SpinRow({
-        title: _("Interval (minutes)"),
-        subtitle: _("Set to 0 to refresh manually."),
+        title,
+        subtitle,
         adjustment: new Gtk.Adjustment({
-            lower: MIN_REFRESH_INTERVAL_MINUTES,
-            upper: 30,
+            lower,
+            upper,
             step_increment: 1,
             page_increment: 5,
         }),
@@ -616,12 +623,13 @@ function createRefreshIntervalRow(settings, settingsSignalIds) {
     settingsSignalIds.push(settings.connect(`changed::${key}`, syncValue));
     syncValue();
     row.connect("notify::value", () => {
-        const value = Math.max(MIN_REFRESH_INTERVAL_MINUTES, Math.round(row.value));
+        const rounded = Math.max(lower, Math.round(row.value));
+        const value = clampUpper ? Math.min(upper, rounded) : rounded;
         const stored = settings.get_uint(key);
         if (row.value === stored) return;
         if (value === stored || !settings.set_uint(key, value)) row.value = settings.get_uint(key);
     });
-    trackEditSensitivity(settings, settingsSignalIds, key, row);
+    trackEditSensitivity(settings, settingsSignalIds, key, row, enabledKey);
     return row;
 }
 

@@ -13,8 +13,11 @@ export function parseCodexAccessToken(auth) {
 
 /** @param {CodexAuth} auth */
 export function parseCodexAccountId(auth) {
-    const accountId = auth.tokens?.account_id;
+    return normalizeCodexAccountId(auth.tokens?.account_id);
+}
 
+/** @param {unknown} accountId */
+export function normalizeCodexAccountId(accountId) {
     if (typeof accountId !== "string") return null;
     const trimmed = accountId.trim();
     return trimmed && !/[\s\p{Cc}]/u.test(trimmed) ? trimmed : null;

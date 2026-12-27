@@ -53,9 +53,46 @@ function measure(label, operation) {
     );
 }
 
-measure("Activity grid (25,000 rows)", () => createActivityGridViewModel(snapshot, history, now));
-measure("Live EWMA (two polls)", () => {
+const activityGrid = () => createActivityGridViewModel(snapshot, history, now);
+const grid = activityGrid();
+if (
+    !grid.visible ||
+    grid.days.length !== 28 ||
+    !grid.days.some(({ cells }) => cells.some((cell) => ["low", "medium", "high"].includes(cell)))
+) {
+    throw new Error("Expected 28 days with measured activity");
+}
+measure("Activity grid (25,000 rows)", activityGrid);
+
+function liveEwma() {
     const predictor = new UsagePredictor();
-    predictor.update({ ...snapshot, fetchedAt: now - 600 });
-    return predictor.update(snapshot);
-});
+    const session = snapshot.quotas[0];
+    for (const [offset, usedPercent] of [
+        [1800, 50],
+        [900, 60],
+    ]) {
+        predictor.update({
+            fetchedAt: now - offset,
+            quotas: [
+                {
+                    ...session,
+                    usedPercent,
+                    resetAfterSeconds: session.resetAfterSeconds + offset,
+                },
+            ],
+        });
+    }
+    return predictor.update({ fetchedAt: now, quotas: [session] });
+}
+
+// A 900-second half-life gives equal weight to gains of 10 and 20 points per poll.
+const forecast = liveEwma().quotas.session;
+const expectedLimit = now + 1200;
+if (
+    forecast?.trend !== "unsafe" ||
+    !Number.isFinite(forecast.estimatedLimitAt) ||
+    Math.abs(forecast.estimatedLimitAt - expectedLimit) > 0.001
+) {
+    throw new Error(`Unexpected EWMA forecast: ${JSON.stringify(forecast)}`);
+}
+measure("Live EWMA (three polls)", liveEwma);

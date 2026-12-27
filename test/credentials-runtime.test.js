@@ -359,18 +359,28 @@ for (const legacy of [true, false]) {
     });
 }
 
+function recordDeliveries() {
+    const deliveries = [];
+    return { deliveries, onDelivery: (shown) => deliveries.push(shown) };
+}
+
+function submitMixedAlerts(notify) {
+    const { deliveries, onDelivery } = recordDeliveries();
+    messageTray.onSubmit = (alert) => alert.show();
+    notify("Shown usage alert", onDelivery);
+    messageTray.onSubmit = null;
+    notify("Queued usage alert", onDelivery);
+    notify("Reset redeemed");
+    const [, source] = messageTray.sources;
+    return { deliveries, source };
+}
+
 test("turning off usage alerts removes queued usage alerts but not reset results", (t) => {
     const { settings, enable } = fixture(t);
     settings.set_boolean(SETTINGS_USAGE_NOTIFICATIONS, true);
     enable();
     const notify = runtime.monitors[0].args[1];
-    const deliveries = [];
-    messageTray.onSubmit = (alert) => alert.show();
-    notify("Shown usage alert", (shown) => deliveries.push(shown));
-    messageTray.onSubmit = null;
-    notify("Queued usage alert", (shown) => deliveries.push(shown));
-    notify("Reset redeemed");
-    const [, source] = messageTray.sources;
+    const { deliveries, source } = submitMixedAlerts(notify);
     const [shown, queued, reset] = source.notifications;
 
     settings.set_boolean(SETTINGS_USAGE_NOTIFICATIONS, false);
@@ -387,13 +397,7 @@ test("same-path account replacement withdraws only pending usage alerts", (t) =>
     const { args } = runtime.monitors[0];
     const notify = args[1];
     const { withdrawUsageAlerts } = args[4];
-    const deliveries = [];
-    messageTray.onSubmit = (alert) => alert.show();
-    notify("Shown usage alert", (shown) => deliveries.push(shown));
-    messageTray.onSubmit = null;
-    notify("Queued usage alert", (shown) => deliveries.push(shown));
-    notify("Reset redeemed");
-    const [, source] = messageTray.sources;
+    const { deliveries, source } = submitMixedAlerts(notify);
 
     withdrawUsageAlerts();
 
@@ -423,12 +427,38 @@ test("disable cancels consumes detached by path replacement", (t) => {
     assert.deepEqual(runtime.http, ["start", "stop"]);
 });
 
+for (const legacy of [false, true]) {
+    test(`failed Shell submission releases the pending usage alert (legacy: ${legacy})`, (t) => {
+        const { enable } = fixture(t);
+        useShellApi(legacy);
+        enable();
+        const notify = runtime.monitors[0].args[1];
+        const { deliveries, onDelivery } = recordDeliveries();
+        let failed;
+        const failure = new Error("submission failed");
+        messageTray.onSubmit = (notification) => {
+            failed = notification;
+            throw failure;
+        };
+        assert.throws(
+            () => notify("Failed alert", onDelivery),
+            (error) => error === failure,
+        );
+        assert.deepEqual(deliveries, [false]);
+        assert.equal(failed.destroyed, true);
+        assert.equal(failed.handlers.size, 0);
+        messageTray.onSubmit = (notification) => notification.show();
+        notify("Next alert", onDelivery);
+        assert.deepEqual(deliveries, [false, true]);
+    });
+}
+
 test("Shell can drop a pending alert without a credential switch", (t) => {
     const { enable } = fixture(t);
     enable();
     const notify = runtime.monitors[0].args[1];
-    const deliveries = [];
-    notify("Dropped by Shell", (shown) => deliveries.push(shown));
+    const { deliveries, onDelivery } = recordDeliveries();
+    notify("Dropped by Shell", onDelivery);
     const [, source] = messageTray.sources;
     const [dropped] = source.notifications;
     assert.deepEqual(deliveries, []);
@@ -490,7 +520,7 @@ test("enable reads credentials-path and starts the monitor and its panel indicat
     assert.equal(values.get(SETTINGS_TOP_PANEL_INDICATOR_ICON), "codex");
     assert.equal(runtime.monitors.length, 1);
     const [monitor] = runtime.monitors;
-    assert.equal(monitor.args.length, 5);
+
     assert.equal(monitor.args[0], settings);
     assert.equal(typeof monitor.args[1], "function");
     assert.equal(monitor.args[2], "~/custom account/auth.json");

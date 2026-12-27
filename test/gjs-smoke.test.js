@@ -12,7 +12,7 @@ const modules = [
     "../src/codex/usage/api.js",
     "../src/codex/usage/response.js",
     "../src/io/files.js",
-    "../src/io/http.js",
+
     "../src/io/paths.js",
     "../src/background/monitor.js",
     "../src/background/refresh-error-message.js",

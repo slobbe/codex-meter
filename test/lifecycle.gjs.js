@@ -2,6 +2,8 @@ import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Soup from "gi://Soup";
 
+import { assertRejects } from "./assertions.gjs.js";
+
 const nativeMethods = [
     [Gio.File.prototype, "load_contents_async"],
     [Gio.File.prototype, "query_info_async"],
@@ -53,14 +55,12 @@ const operations = [
     () => refreshCodexUsage({ cancellable }),
 ];
 
-async function assertOriginalCancellation(operation, original) {
-    try {
-        await operation();
-    } catch (error) {
-        if (error !== original) throw new Error(`Original cancellation was replaced: ${error}`);
-        return;
-    }
-    throw new Error("Cancellation was swallowed");
+function assertOriginalCancellation(operation, original) {
+    return assertRejects(
+        operation,
+        (error) => error === original,
+        "Preserve original cancellation",
+    );
 }
 
 async function testInFlightCancellationPreservation() {
@@ -73,11 +73,9 @@ async function testInFlightCancellationPreservation() {
     const open = Gio.File.prototype.read_finish;
     const replace = Gio.File.prototype.replace_contents_async;
     const append = Gio.File.prototype.append_to_finish;
-    const fileTest = GLib.file_test;
-    let closed = 0;
+    const closeCancellables = [];
     const close = (_priority, cleanupCancellable, callback) => {
-        if (cleanupCancellable !== null) throw new Error("Cleanup must not be cancelled");
-        closed++;
+        closeCancellables.push(cleanupCancellable);
         callback(null, null);
     };
     const localPath = GLib.build_filenamev([directory, "file.json"]);
@@ -113,7 +111,6 @@ async function testInFlightCancellationPreservation() {
             },
         });
         GLib.file_set_contents(localPath, "");
-        GLib.file_test = () => true;
         for (const operation of [
             () => readFile(localPath),
             () => writeFile(localPath, "text"),
@@ -124,7 +121,12 @@ async function testInFlightCancellationPreservation() {
         ]) {
             await assertOriginalCancellation(operation, original);
         }
-        if (closed !== 3) throw new Error("Cancelled reads and appends must close their streams");
+        if (closeCancellables.length !== 3) {
+            throw new Error("Cancelled reads and appends must close their streams");
+        }
+        if (closeCancellables.some((value) => value !== null)) {
+            throw new Error("Stream cleanup must not be cancellable");
+        }
         console.log("Passed in-flight cancellation identity and stream cleanup checks.");
     } finally {
         Gio.File.prototype.load_contents_async = load;
@@ -135,7 +137,6 @@ async function testInFlightCancellationPreservation() {
             const file = Gio.File.new_for_path(target);
             if (file.query_exists(null)) file.delete(null);
         }
-        GLib.file_test = fileTest;
     }
 }
 
@@ -164,13 +165,11 @@ async function testLinkedStorage() {
 
     async function assertUnsafe(file) {
         for (const operation of [writeFile, appendFile]) {
-            try {
-                await operation(file.get_path(), "must not write");
-            } catch (error) {
-                if (!error.message.includes("Not a safe storage")) throw error;
-                continue;
-            }
-            throw new Error(`Used linked storage: ${file.get_path()}`);
+            await assertRejects(
+                () => operation(file.get_path(), "must not write"),
+                (error) => error.message.includes("Not a safe storage"),
+                `Reject linked storage at ${file.get_path()}`,
+            );
         }
     }
 
@@ -246,14 +245,11 @@ async function testAsyncFilesystemMetadata() {
         assertMode(Gio.File.new_for_path(STATE_DIR), 0o700);
         assertMode(stateBase, 0o755);
         for (const operation of [writeFile, appendFile]) {
-            let caught = false;
-            try {
-                await operation(GLib.build_filenamev([localPath, "child"]), "text");
-            } catch (error) {
-                if (!error.message.includes("Failed to")) throw error;
-                caught = true;
-            }
-            if (!caught) throw new Error("A regular file cannot be a parent directory");
+            await assertRejects(
+                () => operation(GLib.build_filenamev([localPath, "child"]), "text"),
+                (error) => error.message.includes("Failed to"),
+                "Reject a regular file as a parent directory",
+            );
         }
         console.log("Passed async filesystem metadata, concurrent mkdir, and permission checks.");
     } finally {
@@ -285,17 +281,18 @@ async function testMetadataCancellation() {
         try {
             for (const operation of [writeFile, appendFile]) {
                 const active = new Gio.Cancellable();
-                let called = false;
+                const seen = [];
                 Gio.File.prototype[method] = function (...args) {
-                    if (args.at(-2) !== active) throw new Error(`${method} lost cancellation`);
-                    called = true;
+                    seen.push(args.at(-2));
                     throw original;
                 };
                 await assertOriginalCancellation(
                     () => operation(localPath, "text", active),
                     original,
                 );
-                if (!called) throw new Error(`${method} was not exercised`);
+                if (seen.some((value) => value !== active)) {
+                    throw new Error(`${method} did not receive the active cancellable`);
+                }
             }
         } finally {
             Gio.File.prototype[method] = implementation;
@@ -309,12 +306,16 @@ async function testMetadataCancellation() {
         GLib.file_set_contents(localPath, "existing\n");
         setFileMode(file, 0o644);
         const active = new Gio.Cancellable();
+        const seen = [];
         Gio.File.prototype.set_attributes_async = function (...args) {
-            if (args.at(-2) !== active) throw new Error("chmod lost cancellation");
+            seen.push(args.at(-2));
             if (this.get_path() === localPath) throw original;
             return setAttributes.apply(this, args);
         };
         await assertOriginalCancellation(() => appendFile(localPath, "text", active), original);
+        if (seen.some((value) => value !== active)) {
+            throw new Error("File chmod did not receive the active cancellable");
+        }
     } finally {
         Gio.File.prototype.set_attributes_async = setAttributes;
         if (file.query_exists(null)) file.delete(null);
@@ -341,24 +342,18 @@ async function testAsyncAuthErrors() {
             Gio.File.prototype.read_finish = () => {
                 throw new GLib.Error(Gio.io_error_quark(), code, "private-credential-content");
             };
-            let caught = false;
-            try {
-                await getCodexCredentials();
-            } catch (error) {
-                if (
-                    !error.message.startsWith(message) ||
-                    !error.message.includes(
+            await assertRejects(
+                getCodexCredentials,
+                (error) =>
+                    error.message.startsWith(message) &&
+                    error.message.includes(
                         "Select a valid Codex credentials file in Preferences",
-                    ) ||
-                    !error.message.includes("or sign in again.") ||
-                    error.message.includes("private-credential-content") ||
-                    error.technicalMessage.includes("private-credential-content")
-                ) {
-                    throw error;
-                }
-                caught = true;
-            }
-            if (!caught) throw new Error("Auth read failure was swallowed");
+                    ) &&
+                    error.message.includes("or sign in again.") &&
+                    !error.message.includes("private-credential-content") &&
+                    !error.technicalMessage.includes("private-credential-content"),
+                "Report auth read failures without private credential data",
+            );
         }
         for (const [text, message] of [
             ["[]", "Codex auth file must contain a JSON object."],
@@ -369,14 +364,11 @@ async function testAsyncAuthErrors() {
                 Gio.MemoryInputStream.new_from_bytes(
                     new GLib.Bytes(new TextEncoder().encode(text)),
                 );
-            let caught = false;
-            try {
-                await getCodexCredentials();
-            } catch (error) {
-                if (!error.message.startsWith(message)) throw error;
-                caught = true;
-            }
-            if (!caught) throw new Error("Invalid auth data was accepted");
+            await assertRejects(
+                getCodexCredentials,
+                (error) => error.message.startsWith(message),
+                "Reject invalid auth data",
+            );
         }
         Gio.File.prototype.read_finish = () =>
             Gio.MemoryInputStream.new_from_bytes(
@@ -401,19 +393,13 @@ try {
     await testAsyncAuthErrors();
     await testMetadataCancellation();
     for (const operation of operations) {
-        let caught = false;
-        try {
-            await operation();
-        } catch (error) {
-            if (
-                !(error instanceof GLib.Error) ||
-                !error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)
-            ) {
-                throw new Error(`Cancellation was wrapped or replaced: ${error}`);
-            }
-            caught = true;
-        }
-        if (!caught) throw new Error("Cancellation was swallowed");
+        await assertRejects(
+            operation,
+            (error) =>
+                error instanceof GLib.Error &&
+                error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED),
+            "Propagate native cancellation",
+        );
     }
     if (GLib.file_test(GLib.path_get_dirname(path), GLib.FileTest.EXISTS)) {
         throw new Error("Cancelled writes must not create parent directories");

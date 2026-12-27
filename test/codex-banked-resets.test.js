@@ -98,7 +98,7 @@ test("rejects invalid credits with exact indexed API errors", () => {
             ".id is missing or not a non-empty string",
         ]),
         ...[undefined, null, 1, false, {}].map((status) => [
-            { ...validCredit, status },
+            { id: "credit-b", status },
             ".status is missing or not a string",
         ]),
     ];
@@ -120,6 +120,21 @@ test("rejects invalid credits with exact indexed API errors", () => {
             );
         }
     }
+});
+
+test("rejects duplicate credit IDs even when their statuses differ", () => {
+    assertUnexpectedResponse(
+        () =>
+            toListResponse({
+                available_count: 2,
+                credits: [
+                    { id: "credit-a", status: "available" },
+                    { id: "credit-b", status: "available" },
+                    { id: "credit-a", status: "redeemed" },
+                ],
+            }),
+        "credits[2].id is duplicated",
+    );
 });
 
 test("selectCreditToRedeem returns null for empty credits", () => {
@@ -176,6 +191,27 @@ test("selectCreditExpiringWithin selects the earliest credit in the window", () 
     );
 });
 
+for (const [offset, eligible] of [
+    [-1, false],
+    [0, false],
+    [1, true],
+    [3_600_000, true],
+    [3_600_001, false],
+]) {
+    test(`selectCreditExpiringWithin with expiry offset ${offset} ms`, () => {
+        const now = Date.parse("2026-07-02T00:00:00Z");
+        const credit = {
+            id: "credit",
+            status: "available",
+            expires_at: new Date(now + offset).toISOString(),
+        };
+        assert.equal(
+            selectCreditExpiringWithin([credit], now, 3_600_000),
+            eligible ? credit : null,
+        );
+    });
+}
+
 test("selectCreditExpiringWithin ignores expired, invalid, and unavailable credits", () => {
     const now = Date.parse("2026-07-02T00:00:00Z");
     const expired = {
@@ -187,7 +223,7 @@ test("selectCreditExpiringWithin ignores expired, invalid, and unavailable credi
     const redeemed = {
         id: "credit-redeemed",
         status: "redeemed",
-        expires_at: "2026-07-02T12:00:00Z",
+        expires_at: "2026-07-02T00:15:00Z",
     };
 
     assert.equal(

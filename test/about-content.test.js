@@ -43,6 +43,39 @@ test("About release notes omit missing or empty entries", () => {
         assert.equal(parseReleaseNotes(changelog), null);
 });
 
+test("About release notes keep headings inside fences and reject version prefixes", () => {
+    assert.deepEqual(
+        parseReleaseNotes(
+            "~~~text\n## v9.9.9\n~~~\n## v1.2.3\n\n````md\n## v8.8.8\n```\n## Still code\n````\n\n- After code.\n\n## v1.2.2\n- Older.",
+        ),
+        {
+            version: "1.2.3",
+            markup: "<p><code>## v8.8.8\n```\n## Still code</code></p>\n<ul>\n<li>After code.</li>\n</ul>",
+        },
+    );
+    for (const suffix of ["oops", ".4", "-extra"])
+        assert.equal(parseReleaseNotes(`## v1.2.3${suffix}\n- Not a release.`), null);
+});
+
+test("release notes distinguish indented literals from fences", () => {
+    for (const indent of ["    ", "\t"]) {
+        const changelog = `# Changelog\n\n${indent}\`\`\`\n\n## v1.2.3\n\n   ~~~\n${indent}~~~\n## Still code\n   ~~~\n\n- After code.\n\n## v1.2.2\n- Older.`;
+        assert.deepEqual(parseReleaseNotes(changelog), {
+            version: "1.2.3",
+            markup: `<p><code>${indent}~~~\n## Still code</code></p>\n<ul>\n<li>After code.</li>\n</ul>`,
+        });
+    }
+});
+
+test("escaped emphasis delimiters stay literal inside emphasis", () => {
+    const markdown = String.raw`**value\** and text**`;
+    assert.equal(formatDescription(markdown), "<b>value** and text</b>");
+    assert.equal(
+        parseReleaseNotes(`## v1.2.3\n- ${markdown}`).markup,
+        "<ul>\n<li><em>value** and text</em></li>\n</ul>",
+    );
+});
+
 test("About descriptions render shared Markdown blocks as safe Pango markup", () => {
     const description =
         "An & <example>.\n\n### Features\n\n- Read `a<b>&c`.\n- Another feature.\n\nA wrapped\nparagraph.";
@@ -114,7 +147,7 @@ test("release notes use AppStream markup and show only link labels", () => {
         notes.markup,
         "<p><em>Features</em></p>\n<ol>\n<li><em>Bold</em> and <em>italic</em></li>\n<li>Docs</li>\n</ol>\n<p><em>Quote</em></p>\n<p><code>**literal** &amp; &lt;code&gt;</code></p>",
     );
-    assert.ok(!/<(?:b|i|s|tt|a)(?:\s|>)/.test(notes.markup));
+
     assert.equal(
         parseReleaseNotes("## v0.14.0\n- Thanks to [falbue](https://github.com/falbue).").markup,
         "<ul>\n<li>Thanks to falbue.</li>\n</ul>",

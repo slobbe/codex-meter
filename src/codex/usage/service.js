@@ -5,13 +5,15 @@ import { DEFAULT_CREDENTIALS_PATH } from "../../preferences/settings.js";
 import { getCodexCredentials, hasSameCodexAccount, resolveCredentialsPath } from "../auth/auth.js";
 import { isCodexError } from "../error.js";
 import { callAsync } from "../../io/async.js";
-import { isCancellationError, isNotFoundError } from "../../io/files.js";
+import { isCancellationError, isNotFoundError, queryIfExists } from "../../io/files.js";
 import { refreshCodexUsage } from "./api.js";
 import { UsagePredictor } from "./prediction.js";
 import { toHistoryEntry } from "./model.js";
 import {
     appendHistoryRow,
+    compareHistoryTimestamps,
     hasSameQuotaValues,
+    MAX_HISTORY_AGE_MS,
     MAX_HISTORY_ENTRIES,
     normalizeHistoryEntry,
     readHistory,
@@ -20,8 +22,6 @@ import {
 import { readSnapshot, SNAPSHOT_PATH, writeSnapshot } from "./snapshot.js";
 import { importLegacyUsage } from "./legacy-usage.js";
 
-// Keep the in-memory window in step with the JSONL reader's retention policy.
-const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const HISTORY_COMPACTION_BATCH = 128;
 const HISTORY_COMPACTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -79,26 +79,14 @@ export class UsageService {
         const defaultPath = resolveCredentialsPath(DEFAULT_CREDENTIALS_PATH);
         const storageKey = GLib.canonicalize_filename(this.credentialsPath, null);
         this.#usesDefaultCredentials = storageKey === GLib.canonicalize_filename(defaultPath, null);
-        this.snapshotPath = SNAPSHOT_PATH;
-        this.#historyDirectory = GLib.build_filenamev([STATE_DIR, "codex"]);
         if (this.credentialsPath !== defaultPath && this.credentialsPath !== storageKey) {
-            const previousHash = hashPath(this.credentialsPath);
-            this.#previousHistoryDirectory = GLib.build_filenamev([
-                this.#historyDirectory,
-                previousHash,
-            ]);
-            this.#previousSnapshotPath = GLib.build_filenamev([
-                CACHE_DIR,
-                "codex",
-                previousHash,
-                "snapshot.json",
-            ]);
+            const previous = storagePaths(this.credentialsPath);
+            this.#previousHistoryDirectory = previous.historyDirectory;
+            this.#previousSnapshotPath = previous.snapshotPath;
         }
-        if (!this.#usesDefaultCredentials) {
-            const hash = hashPath(storageKey);
-            this.snapshotPath = GLib.build_filenamev([CACHE_DIR, "codex", hash, "snapshot.json"]);
-            this.#historyDirectory = GLib.build_filenamev([this.#historyDirectory, hash]);
-        }
+        const current = storagePaths(this.#usesDefaultCredentials ? null : storageKey);
+        this.snapshotPath = current.snapshotPath;
+        this.#historyDirectory = current.historyDirectory;
     }
 
     async readCachedSnapshot({ cancellable = null, credentials = null } = {}) {
@@ -135,12 +123,7 @@ export class UsageService {
         try {
             await this.#importLegacyUsage(credentials, cancellable);
         } catch (error) {
-            if (
-                isCancellationError(error) ||
-                (isCodexError(error) &&
-                    ["missing-auth", "credentials-changed"].includes(error.kind))
-            )
-                throw error;
+            if (isFatalRefreshError(error)) throw error;
             console.error("Unable to import legacy Codex usage", error);
         }
         const snapshot = await refreshCodexUsage({
@@ -154,12 +137,7 @@ export class UsageService {
         try {
             history = await this.#appendSnapshotToHistory(snapshot, credentials, cancellable);
         } catch (error) {
-            if (
-                isCancellationError(error) ||
-                (isCodexError(error) &&
-                    ["missing-auth", "credentials-changed"].includes(error.kind))
-            )
-                throw error;
+            if (isFatalRefreshError(error)) throw error;
             console.error("Unable to append Codex usage history", error);
         }
 
@@ -234,11 +212,7 @@ export class UsageService {
         if (!this.#legacyImport) {
             const attempt = { fingerprint, promise: null };
             this.#legacyImport = attempt;
-            const historyPath = GLib.build_filenamev([
-                this.#historyDirectory,
-                fingerprint,
-                "usage-history.jsonl",
-            ]);
+            const historyPath = accountHistoryPath(this.#historyDirectory, fingerprint);
             attempt.promise = this.#historyAccess
                 .run(historyPath, () =>
                     importLegacyUsage({
@@ -263,7 +237,7 @@ export class UsageService {
         if (!hasSameCodexAccount(this.#history?.credentials, credentials)) {
             const fingerprint = credentials.accountFingerprint;
             const path = fingerprint
-                ? GLib.build_filenamev([this.#historyDirectory, fingerprint, "usage-history.jsonl"])
+                ? accountHistoryPath(this.#historyDirectory, fingerprint)
                 : null;
             const history = {
                 credentials,
@@ -320,11 +294,10 @@ export class UsageService {
     }
 
     async #recoverAliasHistory(destination, credentials, cancellable) {
-        const previousPath = GLib.build_filenamev([
+        const previousPath = accountHistoryPath(
             this.#previousHistoryDirectory,
             credentials.accountFingerprint,
-            "usage-history.jsonl",
-        ]);
+        );
         const previous = await readHistory(previousPath, cancellable, false);
         if (!previous.length) return null;
 
@@ -529,20 +502,13 @@ export class UsageService {
     }
 }
 
-async function historyFileInfo(file, cancellable) {
-    try {
-        return await callAsync(
-            file,
-            "query_info",
-            "standard::type,standard::size,etag::value,unix::device,unix::inode,unix::nlink",
-            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
-            GLib.PRIORITY_DEFAULT,
-            cancellable,
-        );
-    } catch (error) {
-        if (isNotFoundError(error)) return null;
-        throw error;
-    }
+function historyFileInfo(file, cancellable) {
+    return queryIfExists(
+        file,
+        "standard::type,standard::size,etag::value,unix::device,unix::inode,unix::nlink",
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+        cancellable,
+    );
 }
 
 function historyFileVersion(info) {
@@ -559,10 +525,27 @@ function historyFileVersion(info) {
     ].join(":");
 }
 
-function hashPath(path) {
-    return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, path, -1);
+function isFatalRefreshError(error) {
+    return (
+        isCancellationError(error) ||
+        (isCodexError(error) && ["missing-auth", "credentials-changed"].includes(error.kind))
+    );
 }
 
-function compareHistoryTimestamps(left, right) {
-    return Date.parse(left.timestamp) - Date.parse(right.timestamp);
+function storagePaths(credentialsKey) {
+    if (credentialsKey === null) {
+        return {
+            historyDirectory: GLib.build_filenamev([STATE_DIR, "codex"]),
+            snapshotPath: SNAPSHOT_PATH,
+        };
+    }
+    const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, credentialsKey, -1);
+    return {
+        historyDirectory: GLib.build_filenamev([STATE_DIR, "codex", hash]),
+        snapshotPath: GLib.build_filenamev([CACHE_DIR, "codex", hash, "snapshot.json"]),
+    };
+}
+
+function accountHistoryPath(directory, fingerprint) {
+    return GLib.build_filenamev([directory, fingerprint, "usage-history.jsonl"]);
 }

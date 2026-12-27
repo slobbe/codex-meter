@@ -10,10 +10,7 @@ const pathsUrl = new URL("../src/io/paths.js", import.meta.url).href;
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const Gio = {
         IOErrorEnum: { CANCELLED: 19 },
-        File: class {},
         FileQueryInfoFlags: { NOFOLLOW_SYMLINKS: 1 },
-        InputStream: class {},
-        OutputStream: class {},
         Cancellable: class {
             handlers = new Set();
             error = null;
@@ -134,19 +131,9 @@ function withCallbackMethods(receiver, ...methods) {
     return receiver;
 }
 
-function createHttp({ status = 200, text = '{"ok":true}', send, read, close, setup } = {}) {
-    const sessions = [];
-    const deadlines = new Map();
-    let sourceId = 0;
-    GLib.timeout_add = (priority, interval, callback) => {
-        assert.equal(priority, GLib.PRIORITY_DEFAULT);
-        assert.equal(interval, 15_000);
-        deadlines.set(++sourceId, callback);
-        return sourceId;
-    };
-    GLib.source_remove = (id) => assert.ok(deadlines.delete(id));
+function createStream({ text = '{"ok":true}', read, close } = {}) {
     const body = new TextEncoder().encode(text);
-    const stream = withCallbackMethods(
+    return withCallbackMethods(
         {
             readArgs: [],
             closeArgs: [],
@@ -166,6 +153,20 @@ function createHttp({ status = 200, text = '{"ok":true}', send, read, close, set
         "read_bytes",
         "close",
     );
+}
+
+function createHttp({ status = 200, text, send, read, close, setup } = {}) {
+    const sessions = [];
+    const deadlines = new Map();
+    let sourceId = 0;
+    GLib.timeout_add = (priority, interval, callback) => {
+        assert.equal(priority, GLib.PRIORITY_DEFAULT);
+        assert.equal(interval, 15_000);
+        deadlines.set(++sourceId, callback);
+        return sourceId;
+    };
+    GLib.source_remove = (id) => assert.ok(deadlines.delete(id));
+    const stream = createStream({ text, read, close });
     const message = {
         statusCode: status,
         flags: 0,
@@ -204,24 +205,11 @@ test("cancelling a shared request leaves other requests and the session usable",
         send: (_message, _priority, transfer) => {
             if (!pendingTransfer) {
                 pendingTransfer = transfer;
-                return new Promise((_resolve, reject) => {
-                    transfer.connect(() => reject(transfer.error));
-                });
+                const { promise, reject } = Promise.withResolvers();
+                transfer.connect(() => reject(transfer.error));
+                return promise;
             }
-            let read = false;
-            const data = new TextEncoder().encode('{"ok":true}');
-            return withCallbackMethods(
-                {
-                    async read_bytes_async() {
-                        const bytes = read ? new Uint8Array() : data;
-                        read = true;
-                        return { get_size: () => bytes.length, get_data: () => bytes };
-                    },
-                    async close_async() {},
-                },
-                "read_bytes",
-                "close",
-            );
+            return createStream();
         },
     });
     startHttpSession();
@@ -282,26 +270,8 @@ test("fetchJson disables redirects and closes the request after parsing JSON", a
     assert.equal(cancellable.handlers.size, 0);
 });
 
-test("fetchJson aborts after a network failure and preserves its error mapping", async () => {
-    const { fetchJson, sessions, deadlines } = createHttp({
-        send: () => Promise.reject(new Error("Connection refused")),
-    });
-
-    await assert.rejects(fetchJson(url, config), (error) => {
-        assert.ok(error instanceof CodexError);
-        assert.equal(error.kind, "network");
-        assert.equal(error.message, config.messages.networkUnavailable);
-        return true;
-    });
-    assert.equal(sessions[0].abortCount, 1);
-    assert.equal(deadlines.size, 0);
-});
-
 test("fetchJson removes the deadline and handler as soon as the caller cancels", async () => {
-    let rejectRequest;
-    const pending = new Promise((_resolve, reject) => {
-        rejectRequest = reject;
-    });
+    const { promise: pending, reject: rejectRequest } = Promise.withResolvers();
     const { fetchJson, sessions, deadlines } = createHttp({ send: () => pending });
     const cancellable = new Gio.Cancellable();
     const request = fetchJson(url, config, { cancellable });
@@ -355,20 +325,17 @@ test("fetchJson handles cancellation during connect when no handler ID is return
 });
 
 test("fetchJson applies the original deadline even after the response makes progress", async () => {
-    let markReading;
-    const reading = new Promise((resolve) => {
-        markReading = resolve;
-    });
+    const { promise: reading, resolve: markReading } = Promise.withResolvers();
     let readCount = 0;
     const { fetchJson, sessions, stream, deadlines } = createHttp({
         read: (_count, _priority, transfer) => {
             if (++readCount === 1) {
                 return { get_size: () => 1, get_data: () => new Uint8Array([123]) };
             }
-            return new Promise((_resolve, reject) => {
-                transfer.connect(() => reject(transfer.error));
-                markReading();
-            });
+            const { promise, reject } = Promise.withResolvers();
+            transfer.connect(() => reject(transfer.error));
+            markReading();
+            return promise;
         },
         close: () => {
             throw new Error("Secondary close failure");
@@ -377,7 +344,12 @@ test("fetchJson applies the original deadline even after the response makes prog
     const cancellable = new Gio.Cancellable();
     const request = fetchJson(url, config, { cancellable });
     const [deadline] = deadlines.entries();
-    await reading;
+    await Promise.race([
+        reading,
+        request.then(() => assert.fail("request completed before the pending body read")),
+    ]);
+    assert.equal(readCount, 2);
+    assert.ok(deadline, "deadline was armed before reading the response");
     assert.deepEqual([...deadlines.entries()], [deadline]);
 
     const [id, expire] = deadline;
@@ -415,65 +387,75 @@ test("fetchJson accepts exactly 1 MiB and decodes UTF-8 across chunks", async ()
     assert.equal(stream.bytesRead, MAX_RESPONSE_BYTES);
 });
 
-for (const { name, response, kind, message } of [
+for (const { name, response, kind, messageKey, closesStream = true } of [
+    {
+        name: "network failure",
+        response: { send: () => Promise.reject(new Error("Connection refused")) },
+        kind: "network",
+        messageKey: "networkUnavailable",
+        closesStream: false,
+    },
     {
         name: "unauthorized response",
         response: { status: 401, text: "Unauthorized" },
         kind: "unauthorized",
-        message: config.messages.unauthorized,
+        messageKey: "unauthorized",
     },
     {
         name: "HTTP failure",
         response: { status: 503, text: "Unavailable" },
         kind: "network",
-        message: config.messages.refreshFailed,
+        messageKey: "refreshFailed",
     },
     {
         name: "redirect response",
         response: { status: 307, text: "Redirect" },
         kind: "network",
-        message: config.messages.refreshFailed,
+        messageKey: "refreshFailed",
     },
     {
         name: "empty response",
         response: { text: "" },
         kind: "malformed-response",
-        message: config.messages.emptyResponse,
+        messageKey: "emptyResponse",
     },
     {
         name: "invalid JSON",
         response: { text: "{" },
         kind: "malformed-response",
-        message: config.messages.malformedResponse,
+        messageKey: "malformedResponse",
     },
     {
         name: "unexpected JSON shape",
         response: { text: "[]" },
         kind: "malformed-response",
-        message: config.messages.unexpectedResponseFormat,
+        messageKey: "unexpectedResponseFormat",
     },
 ]) {
     test(`fetchJson aborts after ${name} without changing the response error`, async () => {
-        const { fetchJson, sessions, stream } = createHttp(response);
+        const { fetchJson, sessions, stream, deadlines } = createHttp(response);
 
         await assert.rejects(fetchJson(url, config), (error) => {
             assert.ok(error instanceof CodexError);
             assert.equal(error.kind, kind);
-            assert.equal(error.message, message);
+            assert.equal(error.message, config.messages[messageKey]);
             return true;
         });
         assert.equal(sessions[0].abortCount, 1);
-        assert.deepEqual(stream.closeArgs, [[0, null]]);
+        assert.deepEqual(stream.closeArgs, closesStream ? [[0, null]] : []);
+        assert.equal(deadlines.size, 0);
     });
 }
 
 for (const stage of ["message construction", "timeout setup", "headers", "request body"]) {
     test(`fetchJson aborts after ${stage} fails and preserves the original error`, async () => {
         const failure = new Error(`${stage} failed`);
+        let failures = 0;
         const fail = () => {
+            failures++;
             throw failure;
         };
-        const { fetchJson, sessions } = createHttp({
+        const { fetchJson, sessions, deadlines } = createHttp({
             setup: ({ Soup, message }) => {
                 if (stage === "message construction") {
                     Soup.Message.new = fail;
@@ -488,6 +470,8 @@ for (const stage of ["message construction", "timeout setup", "headers", "reques
         });
 
         await assert.rejects(fetchJson(url, config, { body: "{}" }), (error) => error === failure);
+        assert.equal(failures, 1);
+        assert.equal(deadlines.size, 0);
         assert.equal(sessions[0].abortCount, 1);
         assert.equal(sessions[0].sendArgs, undefined);
     });

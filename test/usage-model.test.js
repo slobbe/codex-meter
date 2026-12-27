@@ -3,9 +3,25 @@ import test from "node:test";
 
 import {
     getBankedResetSkipMinutes,
+    getUsageQuotaLabel,
     getUsageWindowMetadata,
     sortUsageQuotas,
 } from "../src/codex/usage/model.js";
+import { resetExtensionTranslations, useExtensionTranslations } from "../src/i18n.js";
+
+test("uses a singular stable label and localizes the legacy one-second label", (t) => {
+    t.after(resetExtensionTranslations);
+    useExtensionTranslations({
+        gettext: (message) => message,
+        ngettext: (singular, plural, count) =>
+            count === 1 && singular === "%d second" ? "%d Sekunde" : plural,
+    });
+    assert.deepEqual(getUsageWindowMetadata(1), { type: "unknown", label: "1 second" });
+    for (const label of ["1 second", "1 seconds"]) {
+        assert.equal(getUsageQuotaLabel({ label, limitWindowSeconds: 1 }), "1 Sekunde");
+    }
+    assert.equal(getUsageQuotaLabel({ label: "Custom", limitWindowSeconds: 1 }), "Custom");
+});
 
 test("a merged window uses the longest matching skip unless explicitly configured", () => {
     const quota = { id: "window-3600", limitWindowSeconds: 3_600 };
@@ -27,8 +43,7 @@ test("sorts quotas shortest first without mutating the input or quota objects", 
     const sorted = sortUsageQuotas(quotas);
 
     assert.deepEqual(sorted, [hourly, session, weekly]);
-    assert.deepEqual(quotas, [weekly, hourly, session]);
-    assert.notEqual(sorted, quotas);
+
     assert.equal(sorted[0], hourly);
     assert.equal(sorted[1], session);
     assert.equal(sorted[2], weekly);

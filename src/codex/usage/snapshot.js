@@ -57,7 +57,8 @@ function isUsageQuota(value) {
         typeof quota.label === "string" &&
         quota.label.length > 0 &&
         isFiniteNumber(quota.usedPercent) &&
-        isOptionalFiniteNumber(quota.limitWindowSeconds) &&
+        (quota.limitWindowSeconds == null ||
+            (isFiniteNumber(quota.limitWindowSeconds) && quota.limitWindowSeconds > 0)) &&
         isOptionalFiniteNumber(quota.resetAfterSeconds) &&
         isOptionalFiniteNumber(quota.resetAt)
     );

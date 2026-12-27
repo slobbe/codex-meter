@@ -24,13 +24,14 @@ import { getUsageWindowId, getUsageWindowMetadata, sortUsageQuotas } from "./mod
  */
 export function toUsageSnapshot(api) {
     assertApiResponseShape(api);
+    const windows = getUsageWindows(api.rate_limit);
 
     return {
         fetchedAt: Math.floor(Date.now() / 1000),
         planType: api.plan_type,
         credits: toUsageCredits(api.credits),
         bankedResetCount: toBankedResetCount(api.rate_limit_reset_credits),
-        quotas: toUsageQuotas(api),
+        quotas: toUsageQuotas(windows, api.rate_limit.limit_reached),
     };
 }
 
@@ -50,21 +51,25 @@ function assertApiResponseShape(api) {
     if (typeof api.rate_limit.limit_reached !== "boolean") {
         throwUnexpected("rate_limit.limit_reached is missing or not a boolean");
     }
-
-    for (const [name, window] of Object.entries(api.rate_limit)) {
-        if (name.endsWith("_window")) {
-            assertOptionalWindow(window, `rate_limit.${name}`);
-        }
-    }
 }
 
-/** @param {CodexApiResponse} api */
-function toUsageQuotas(api) {
-    const windows = /** @type {[string, CodexRateLimitWindow][]} */ (
-        Object.entries(api.rate_limit).filter(
-            ([name, window]) => name.endsWith("_window") && window != null,
-        )
-    );
+/** @param {Record<string, unknown>} rateLimit */
+function getUsageWindows(rateLimit) {
+    /** @type {[string, CodexRateLimitWindow][]} */
+    const windows = [];
+    for (const [name, window] of Object.entries(rateLimit)) {
+        if (!name.endsWith("_window") || window == null) continue;
+        assertWindow(window, `rate_limit.${name}`);
+        windows.push([name, window]);
+    }
+    return windows;
+}
+
+/**
+ * @param {[string, CodexRateLimitWindow][]} windows
+ * @param {boolean} limitReached
+ */
+function toUsageQuotas(windows, limitReached) {
     if (windows.length === 0) {
         throwUnexpected("rate_limit does not contain a usage window");
     }
@@ -77,7 +82,7 @@ function toUsageQuotas(api) {
 
     return sortUsageQuotas(
         windows.map(([name, window]) => {
-            const quota = toUsageQuota(window, api.rate_limit.limit_reached);
+            const quota = toUsageQuota(window, limitReached);
             // Notifications follow the API field across duration collisions, only on live data.
             const notificationId = `${quota.id}-${name}`;
             Object.defineProperty(quota, "notificationId", { value: notificationId });
@@ -106,15 +111,6 @@ function toUsageQuota(window, limitReached) {
     };
 }
 
-/**
- * @param {unknown} value
- * @param {string} path
- */
-function assertOptionalWindow(value, path) {
-    if (value === null || value === undefined) return;
-    assertWindow(value, path);
-}
-
 /** @param {unknown} value */
 function toUsageCredits(value) {
     if (!isObject(value)) return undefined;
@@ -137,6 +133,7 @@ function toBankedResetCount(value) {
 /**
  * @param {unknown} value
  * @param {string} path
+ * @returns {asserts value is CodexRateLimitWindow}
  */
 function assertWindow(value, path) {
     if (!isObject(value)) {

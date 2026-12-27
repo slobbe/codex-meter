@@ -49,7 +49,7 @@ function delay(ms) {
 
 function snapshot(label, id = "weekly") {
     return {
-        fetchedAt: Date.now(),
+        fetchedAt: Math.floor(Date.now() / 1000),
         planType: "test",
         quotas: [{ id, label, usedPercent: 10 }],
     };
@@ -102,6 +102,19 @@ assert(GLib.getenv("XDG_CACHE_HOME"), "Set XDG_CACHE_HOME to an empty temporary 
 Adw.init();
 const settings = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.codex-meter" });
 
+function openPreferences(settings) {
+    const window = new Adw.PreferencesWindow();
+    const page = createPreferencesPage(
+        settings,
+        { name: "Codex Meter", "version-name": "test" },
+        window,
+    );
+    window.add(page);
+    const row = findSkipPeriods(page);
+    assert(row !== null, "Skip periods row not found");
+    return { window, row };
+}
+
 for (const startup of [false, true]) {
     const { path, snapshotPath, write } = await prepareCache(startup ? "startup" : "switch");
     const parent = Gio.File.new_for_path(snapshotPath).get_parent();
@@ -110,16 +123,8 @@ for (const startup of [false, true]) {
         assert(!parent.get_parent().query_exists(null), "The codex cache directory must be absent");
     }
     if (startup) settings.set_string(SETTINGS_CREDENTIALS_PATH, path);
-    const window = new Adw.PreferencesWindow();
-    const page = createPreferencesPage(
-        settings,
-        { name: "Codex Meter", "version-name": "test" },
-        window,
-    );
-    window.add(page);
+    const { window, row } = openPreferences(settings);
     if (!startup) settings.set_string(SETTINGS_CREDENTIALS_PATH, path);
-    const row = findSkipPeriods(page);
-    assert(row !== null, "Skip periods row not found");
     assert(skipControlTitles(row).length === 0, "Skip controls must wait for cached usage");
     await delay(150);
     assert(!parent.query_exists(null), "Preferences must not create cache directories");
@@ -137,15 +142,7 @@ for (const startup of [false, true]) {
     const { path, write } = await prepareCache(startup ? "cached-startup" : "cached-switch");
     await write(snapshot("Stale cache window"));
     if (startup) settings.set_string(SETTINGS_CREDENTIALS_PATH, path);
-    const window = new Adw.PreferencesWindow();
-    const page = createPreferencesPage(
-        settings,
-        { name: "Codex Meter", "version-name": "test" },
-        window,
-    );
-    window.add(page);
-    const row = findSkipPeriods(page);
-    assert(row !== null, "Skip periods row not found");
+    const { window, row } = openPreferences(settings);
     if (!startup) settings.set_string(SETTINGS_CREDENTIALS_PATH, path);
     assert(skipControlTitles(row).length === 0, "Skip controls must wait for cached usage");
     await waitForSkipControl(row, "Stale cache window");
@@ -169,15 +166,7 @@ for (const startup of [false, true]) {
     const { path, write } = await prepareCache(account);
     await write(snapshot(label));
     settings.set_string(SETTINGS_CREDENTIALS_PATH, path);
-    const window = new Adw.PreferencesWindow();
-    const page = createPreferencesPage(
-        settings,
-        { name: "Codex Meter", "version-name": "test" },
-        window,
-    );
-    window.add(page);
-    const row = findSkipPeriods(page);
-    assert(row !== null, "Skip periods row not found");
+    const { window, row } = openPreferences(settings);
     await waitForSkipControl(row, label);
 
     writeAuth(path, "replacement-account");

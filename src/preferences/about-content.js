@@ -5,10 +5,23 @@
  * @returns {{version: string, markup: string} | null}
  */
 export function parseReleaseNotes(changelog) {
-    const latest = changelog.split(/^## /m)[1];
-    if (!latest) return null;
-    const [heading, ...lines] = latest.trim().split("\n");
-    const version = heading.match(/^(?:\[Unreleased\] )?v(\d+\.\d+\.\d+)/)?.[1];
+    let heading;
+    let fence = null;
+    const lines = [];
+    for (const line of changelog.replaceAll("\r\n", "\n").split("\n")) {
+        if (fence) {
+            if (closesFence(line, fence)) fence = null;
+        } else {
+            fence = openingFence(line);
+            if (line.startsWith("## ")) {
+                if (heading !== undefined) break;
+                heading = line.slice(3).trim();
+                continue;
+            }
+        }
+        if (heading !== undefined) lines.push(line);
+    }
+    const version = heading?.match(/^(?:\[Unreleased\] )?v(\d+\.\d+\.\d+)(?: \([^()]+\))?$/)?.[1];
     if (!version) return null;
 
     const markup = parseMarkdown(lines.join("\n"))
@@ -55,6 +68,16 @@ export function formatDescription(description) {
         .join("\n\n");
 }
 
+/** @param {string} text */
+function openingFence(text) {
+    return text.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] ?? null;
+}
+
+/** @param {string} text @param {string} fence */
+function closesFence(text, fence) {
+    return new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \t]*$`).test(text);
+}
+
 /** @param {string} markdown */
 function parseMarkdown(markdown) {
     /** @type {{type: string, lines: string[], ordered?: boolean, start?: number}[]} */
@@ -64,7 +87,7 @@ function parseMarkdown(markdown) {
     for (const line of markdown.replaceAll("\r\n", "\n").split("\n")) {
         const text = line.trim();
         if (fence) {
-            if (new RegExp(`^${fence[0]}{${fence.length},}\\s*$`).test(text)) {
+            if (closesFence(line, fence)) {
                 fence = null;
                 current = null;
             } else {
@@ -72,9 +95,8 @@ function parseMarkdown(markdown) {
             }
             continue;
         }
-        const opening = text.match(/^(`{3,}|~{3,})/);
-        if (opening) {
-            fence = opening[1];
+        fence = openingFence(line);
+        if (fence) {
             current = { type: "code", lines: [] };
             blocks.push(current);
             continue;
@@ -150,7 +172,8 @@ function formatText(text, codeTag, depth = 0) {
             !/\s/.test(rest[delimiter.length] ?? " ") &&
             !(delimiter.includes("_") && /[\p{L}\p{N}]/u.test(text[index - 1] ?? ""))
         ) {
-            const end = text.indexOf(delimiter, index + delimiter.length);
+            let end = text.indexOf(delimiter, index + delimiter.length);
+            while (end !== -1 && isEscaped(text, end)) end = text.indexOf(delimiter, end + 1);
             if (end > index + delimiter.length && !/\s/.test(text[end - 1])) {
                 const content = formatText(
                     text.slice(index + delimiter.length, end),
@@ -175,6 +198,13 @@ function formatText(text, codeTag, depth = 0) {
         index++;
     }
     return markup;
+}
+
+/** @param {string} text @param {number} index */
+function isEscaped(text, index) {
+    let start = index;
+    while (text[start - 1] === "\\") start--;
+    return (index - start) % 2 !== 0;
 }
 
 /** @param {string} text */

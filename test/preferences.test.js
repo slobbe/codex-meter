@@ -20,6 +20,11 @@ import {
     SETTINGS_USAGE_NOTIFICATION_THRESHOLD,
 } from "../src/preferences/settings.js";
 
+const schema = readFileSync(
+    new URL("../src/schemas/org.gnome.shell.extensions.codex-meter.gschema.xml", import.meta.url),
+    "utf8",
+);
+
 const pageUrl = new URL("../src/preferences/page.js", import.meta.url).href;
 const prefsUrl = new URL("../src/prefs.js", import.meta.url).href;
 const snapshotStubUrl = `data:text/javascript,${encodeURIComponent(`
@@ -40,6 +45,7 @@ const { cache } = await import(snapshotStubUrl);
 const authStubUrl = `data:text/javascript,${encodeURIComponent(`
     export const validation = { read: async () => ({ accessToken: "fake-token" }) };
     export const getCodexCredentials = (cancellable, path) => validation.read(cancellable, path);
+    export const resolveCredentialsPath = path => path.startsWith("~/") ? "/home/test/" + path.slice(2) : path;
 `)}`;
 const { validation } = await import(authStubUrl);
 const stubUrl = `data:text/javascript,${encodeURIComponent(`
@@ -234,6 +240,7 @@ function settingsFixture(values = {}) {
     };
     let skipMinutes = new toolkit.Variant("a{su}", {});
     const bindings = [];
+    const writes = [];
     const locked = new Set();
     const rejected = new Set();
     const canWrite = (key) => !locked.has(key) && !rejected.has(key);
@@ -247,11 +254,20 @@ function settingsFixture(values = {}) {
             }
         }
     }
+    function setter(store) {
+        return (key, value) => {
+            if (!canWrite(key)) return false;
+            writes.push({ key, value });
+            store[key] = value;
+            emit(`changed::${key}`);
+            return true;
+        };
+    }
     return {
         signals,
         disconnected: [],
         bindings,
-        writes: [],
+        writes,
         resets: [],
         rejected,
         is_writable: (key) => !locked.has(key),
@@ -285,29 +301,11 @@ function settingsFixture(values = {}) {
             return true;
         },
         get_string: (key) => strings[key],
-        set_string(key, value) {
-            if (!canWrite(key)) return false;
-            this.writes.push({ key, value });
-            strings[key] = value;
-            emit(`changed::${key}`);
-            return true;
-        },
+        set_string: setter(strings),
         get_uint: (key) => uints[key],
-        set_uint(key, value) {
-            if (!canWrite(key)) return false;
-            this.writes.push({ key, value });
-            uints[key] = value;
-            emit(`changed::${key}`);
-            return true;
-        },
+        set_uint: setter(uints),
         get_boolean: (key) => booleans[key],
-        set_boolean(key, value) {
-            if (!canWrite(key)) return false;
-            this.writes.push({ key, value });
-            booleans[key] = value;
-            emit(`changed::${key}`);
-            return true;
-        },
+        set_boolean: setter(booleans),
         connect(signal, callback) {
             const id = nextSignalId++;
             signals.set(id, { signal, callback });
@@ -455,17 +453,24 @@ test("credentials group follows background refresh and tracks the configured fil
     assert.equal(row.subtitle, "/tmp/custom-auth.json");
 });
 
-test("credentials Browse initializes the current file and saves local selections", async () => {
+function credentialsFixture(settings = settingsFixture()) {
+    const window = windowFixture();
+    const page = createPreferencesPage(settings, metadata, window);
+    const [row, errorLabel] = page.children[4].children;
+    const [browse, reset] = row.children;
+    return { settings, window, page, row, errorLabel, browse, reset };
+}
+
+test("credentials Browse initializes the current file and saves local selections", async (t) => {
+    const validate = t.mock.method(validation, "read", async () => ({ accessToken: "fake-token" }));
     for (const [configured, resolved] of [
         [DEFAULT_CREDENTIALS_PATH, "/home/test/.codex/auth.json"],
         ["~/work/auth.json", "/home/test/work/auth.json"],
         ["/tmp/auth.json", "/tmp/auth.json"],
     ]) {
-        const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: configured });
-        const window = windowFixture();
-        const page = createPreferencesPage(settings, metadata, window);
-        const row = page.children[4].children[0];
-        const [browse, reset] = row.children;
+        const { settings, window, row, browse, reset } = credentialsFixture(
+            settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: configured }),
+        );
         const count = dialogs.length;
         browse.emit("clicked");
         const dialog = dialogs.at(-1);
@@ -495,12 +500,17 @@ test("credentials Browse initializes the current file and saves local selections
         assert.equal(reset.sensitive, true);
         assert.equal(dialog.destroyed, true);
         assert.deepEqual(dialog.signals, {});
-        lateResponse(dialog, toolkit.ResponseType.ACCEPT);
-        assert.equal(settings.writes.length, 1);
-
         browse.emit("clicked");
-        assert.notEqual(dialogs.at(-1), dialog);
-        assert.equal(dialogs.at(-1).file.get_path(), "/tmp/selected.json");
+        const current = dialogs.at(-1);
+        assert.notEqual(current, dialog);
+        assert.equal(current.file.get_path(), "/tmp/selected.json");
+        dialog.file = toolkit.File.new_for_path("/tmp/stale.json");
+        const validations = validate.mock.callCount();
+        lateResponse(dialog, toolkit.ResponseType.ACCEPT);
+        await new Promise(setImmediate);
+        assert.equal(validate.mock.callCount(), validations);
+        assert.equal(settings.writes.length, 1);
+        assert.notEqual(current.destroyed, true);
         window.close();
     }
 });
@@ -512,11 +522,8 @@ test("credentials chooser reports unusable selections but not cancellation", () 
         [toolkit.ResponseType.ACCEPT, null, "Select a local credentials file."],
         [toolkit.ResponseType.ACCEPT, { get_path: () => null }, "Select a local credentials file."],
     ]) {
-        const settings = settingsFixture();
-        const window = windowFixture();
-        const page = createPreferencesPage(settings, metadata, window);
-        const [row, errorLabel] = page.children[4].children;
-        row.children[0].emit("clicked");
+        const { settings, window, row, errorLabel, browse } = credentialsFixture();
+        browse.emit("clicked");
         const dialog = dialogs.at(-1);
         dialog.file = file;
         dialog.emit("response", response);
@@ -531,11 +538,9 @@ test("credentials chooser reports unusable selections but not cancellation", () 
 });
 
 test("credentials reset uses the schema default and updates the row", () => {
-    const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "~/custom/auth.json" });
-    const window = windowFixture();
-    const page = createPreferencesPage(settings, metadata, window);
-    const row = page.children[4].children[0];
-    const [, reset] = row.children;
+    const { settings, window, row, reset } = credentialsFixture(
+        settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "~/custom/auth.json" }),
+    );
     assert.equal(reset.sensitive, true);
     reset.emit("clicked");
     assert.deepEqual(settings.resets, [SETTINGS_CREDENTIALS_PATH]);
@@ -551,10 +556,7 @@ test("locked credentials cannot be edited and rejected changes show an error", a
     const path = "/tmp/current.json";
     const settings = settingsFixture({ [key]: path });
     settings.setLocked(key, true);
-    const window = windowFixture();
-    const page = createPreferencesPage(settings, metadata, window);
-    const [row, error] = page.children[4].children;
-    const [browse, reset] = row.children;
+    const { window, row, errorLabel: error, browse, reset } = credentialsFixture(settings);
     assert.equal(browse.sensitive, false);
     assert.equal(reset.sensitive, false);
     settings.setLocked(key, false);
@@ -580,11 +582,11 @@ test("locked credentials cannot be edited and rejected changes show an error", a
     window.close();
 });
 
-test("a stopped close keeps the chooser open and direct destroy prevents late writes", () => {
-    const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/custom.json" });
-    const window = windowFixture();
-    const page = createPreferencesPage(settings, metadata, window);
-    const [browse, reset] = page.children[4].children[0].children;
+test("a stopped close keeps the chooser open and direct destroy prevents late writes", async (t) => {
+    const validate = t.mock.method(validation, "read", async () => ({ accessToken: "fake-token" }));
+    const { settings, window, browse, reset } = credentialsFixture(
+        settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/custom.json" }),
+    );
     const lateBrowse = browse.signals.clicked;
     const lateReset = reset.signals.clicked;
     browse.emit("clicked");
@@ -606,6 +608,8 @@ test("a stopped close keeps the chooser open and direct destroy prevents late wr
     lateResponse(dialog, toolkit.ResponseType.ACCEPT);
     lateBrowse();
     lateReset();
+    await new Promise(setImmediate);
+    assert.equal(validate.mock.callCount(), 0);
     assert.deepEqual(settings.writes, []);
     assert.deepEqual(settings.resets, []);
     assert.equal(dialogs.length, count);
@@ -615,11 +619,9 @@ test("credentials selection validates before saving and shows safe inline errors
     t.after(() => {
         validation.read = async () => ({ accessToken: "fake-token" });
     });
-    const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/previous.json" });
-    const window = windowFixture();
-    const page = createPreferencesPage(settings, metadata, window);
-    const [row, errorLabel] = page.children[4].children;
-    const [browse] = row.children;
+    const { settings, window, row, errorLabel, browse } = credentialsFixture(
+        settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/previous.json" }),
+    );
     assert.equal(errorLabel.visible, false);
     for (const failure of [
         new CodexError("missing-auth", "Selected file does not contain valid JSON."),
@@ -675,11 +677,9 @@ for (const action of ["close", "reset", "browse", "external change"]) {
                             : resolve({ accessToken: "fake-token" });
                 });
             };
-            const settings = settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/previous.json" });
-            const window = windowFixture();
-            const page = createPreferencesPage(settings, metadata, window);
-            const [row, errorLabel] = page.children[4].children;
-            const [browse, reset] = row.children;
+            const { settings, window, errorLabel, browse, reset } = credentialsFixture(
+                settingsFixture({ [SETTINGS_CREDENTIALS_PATH]: "/tmp/previous.json" }),
+            );
             browse.emit("clicked");
             const dialog = dialogs.at(-1);
             dialog.file = toolkit.File.new_for_path("/tmp/pending.json");
@@ -709,67 +709,51 @@ for (const action of ["close", "reset", "browse", "external change"]) {
     }
 }
 
-test("percentage meaning dropdown reads, writes, and tracks both meanings in order", () => {
-    const meanings = ["left", "used"];
-    for (const [index, meaning] of meanings.entries()) {
-        const settings = settingsFixture({ [SETTINGS_PERCENT_DISPLAY_MODE]: meaning });
-        const page = createPreferencesPage(settings, metadata, windowFixture());
-        const row = page.children[0].children[0];
-        assert.deepEqual(row.model, ["% left", "% used"]);
-        assert.equal(row.selected, index);
+for (const { name, key, title, values, labels } of [
+    {
+        name: "percentage meaning dropdown reads, writes, and tracks both meanings in order",
+        key: SETTINGS_PERCENT_DISPLAY_MODE,
+        title: "Percentage meaning",
+        values: ["left", "used"],
+        labels: ["% left", "% used"],
+    },
+    {
+        name: "icon dropdown reads, writes, and tracks all supported icon styles",
+        key: SETTINGS_TOP_PANEL_INDICATOR_ICON,
+        title: "Indicator icon",
+        values: ["codex", "openai", "text"],
+        labels: ["Codex", "OpenAI", "'CX' monogram"],
+    },
+    {
+        name: "display dropdown reads, writes, and tracks all display modes in order",
+        key: SETTINGS_TOP_PANEL_DISPLAY_MODE,
+        title: "Indicator progress style",
+        values: ["bars", "circular-bars", "percentages"],
+        labels: ["Bar", "Circle", "Number"],
+    },
+]) {
+    test(name, () => {
+        for (const [index, initial] of values.entries()) {
+            const settings = settingsFixture({ [key]: initial });
+            const window = windowFixture();
+            const page = createPreferencesPage(settings, metadata, window);
+            const group = page.children.find((child) => child.title === "Appearance");
+            const row = group.children.find((child) => child.title === title);
+            assert.deepEqual(row.model, labels);
+            assert.equal(row.selected, index);
 
-        for (const [selected, value] of meanings.entries()) {
-            row.selected = selected;
-            row.emit("notify::selected");
-            assert.equal(settings.get_string(SETTINGS_PERCENT_DISPLAY_MODE), value);
+            for (const [selected, value] of values.entries()) {
+                row.selected = selected;
+                row.emit("notify::selected");
+                assert.equal(settings.get_string(key), value);
+            }
+
+            settings.set_string(key, initial);
+            assert.equal(row.selected, index);
+            window.close();
         }
-
-        settings.set_string(SETTINGS_PERCENT_DISPLAY_MODE, meaning);
-        assert.equal(row.selected, index);
-    }
-});
-
-test("icon dropdown reads, writes, and tracks all supported icon styles", () => {
-    const icons = ["codex", "openai", "text"];
-    for (const [index, icon] of icons.entries()) {
-        const settings = settingsFixture({ [SETTINGS_TOP_PANEL_INDICATOR_ICON]: icon });
-        const page = createPreferencesPage(settings, metadata, windowFixture());
-        const group = page.children.find((child) => child.title === "Appearance");
-        const row = group.children.find((child) => child.title === "Indicator icon");
-        assert.deepEqual(row.model, ["Codex", "OpenAI", "'CX' monogram"]);
-        assert.equal(row.selected, index);
-
-        for (const [selected, value] of icons.entries()) {
-            row.selected = selected;
-            row.emit("notify::selected");
-            assert.equal(settings.get_string(SETTINGS_TOP_PANEL_INDICATOR_ICON), value);
-        }
-
-        settings.set_string(SETTINGS_TOP_PANEL_INDICATOR_ICON, icon);
-        assert.equal(row.selected, index);
-    }
-});
-
-test("display dropdown reads, writes, and tracks all display modes in order", () => {
-    const modes = ["bars", "circular-bars", "percentages"];
-    for (const [index, mode] of modes.entries()) {
-        const settings = settingsFixture({ [SETTINGS_TOP_PANEL_DISPLAY_MODE]: mode });
-        const page = createPreferencesPage(settings, metadata, windowFixture());
-        const group = page.children.find((child) => child.title === "Appearance");
-        const row = group.children.find((child) => child.title === "Indicator progress style");
-        assert.deepEqual(row.model, ["Bar", "Circle", "Number"]);
-        assert.equal(row.selected, index);
-
-        for (const [selected, value] of modes.entries()) {
-            row.selected = selected;
-            row.emit("notify::selected");
-            assert.equal(settings.get_string(SETTINGS_TOP_PANEL_DISPLAY_MODE), value);
-        }
-
-        settings.set_string(SETTINGS_TOP_PANEL_DISPLAY_MODE, mode);
-        assert.equal(row.selected, index);
-    }
-});
+    });
+}
 
 test("migration requires a new low-quota opt-in once and preserves expiry redemption", () => {
     for (const enabled of [false, true]) {
@@ -807,16 +791,31 @@ test("migration retries a rejected low-quota opt-out before marking it complete"
     assert.equal(settings.get_boolean(SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED), true);
 });
 
-test("preferences applies the low-quota opt-out before binding its switch", () => {
+test("preferences applies the low-quota opt-out before binding its switch", (t) => {
     const settings = settingsFixture({
         [SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE]: true,
         [SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED]: false,
     });
-    createPreferencesPage(settings, metadata, windowFixture());
-    const binding = settings.bindings.find(
-        ({ key }) => key === SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
+    const connect = settings.connect;
+    const observe = t.mock.method(settings, "connect", (signal, callback) => {
+        if (signal === `changed::${SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE}`) {
+            assert.equal(settings.get_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE), false);
+            assert.equal(settings.get_boolean(SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED), true);
+        }
+        return connect.call(settings, signal, callback);
+    });
+    const window = windowFixture();
+    const page = createPreferencesPage(settings, metadata, window);
+    const [, toggle] = page.children[2].children;
+    assert.ok(
+        observe.mock.calls.some(
+            ({ arguments: [signal] }) =>
+                signal === `changed::${SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE}`,
+        ),
     );
-    assert.equal(binding.row[binding.property], false);
+    assert.equal(toggle.active, false);
+    assert.equal(toggle.sensitive, true);
+    window.close();
 });
 
 test("migration converts only legacy ring selections and is idempotent", () => {
@@ -838,6 +837,66 @@ test("migration converts only legacy ring selections and is idempotent", () => {
         assert.deepEqual(settings.writes, writes);
     }
 });
+
+test("a rejected circle migration keeps the legacy icon for a later retry", () => {
+    const settings = settingsFixture({
+        [SETTINGS_TOP_PANEL_INDICATOR_ICON]: "codex-ring",
+        [SETTINGS_TOP_PANEL_DISPLAY_MODE]: "bars",
+    });
+    settings.rejected.add(SETTINGS_TOP_PANEL_DISPLAY_MODE);
+    migrateSettings(settings);
+    assert.equal(settings.get_string(SETTINGS_TOP_PANEL_INDICATOR_ICON), "codex-ring");
+    assert.deepEqual(settings.writes, []);
+
+    settings.rejected.clear();
+    migrateSettings(settings);
+    assert.equal(settings.get_string(SETTINGS_TOP_PANEL_DISPLAY_MODE), "circular-bars");
+    assert.equal(settings.get_string(SETTINGS_TOP_PANEL_INDICATOR_ICON), "codex");
+});
+
+for (const rejectedKey of [
+    SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
+    SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED,
+]) {
+    test(`a rejected ${rejectedKey} migration keeps low-usage consent and skip editing off`, () => {
+        const settings = settingsFixture({
+            [SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE]: true,
+            [SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED]: false,
+        });
+        settings.rejected.add(rejectedKey);
+        const window = windowFixture();
+        const page = createPreferencesPage(settings, metadata, window);
+        const [, toggle, skip] = page.children[2].children;
+        const expectedWrites =
+            rejectedKey === SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE
+                ? []
+                : [{ key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, value: false }];
+        assert.equal(toggle.active, false);
+        assert.equal(toggle.sensitive, false);
+        assert.equal(skip.sensitive, false);
+        assert.deepEqual(settings.writes, expectedWrites);
+        toggle.active = true;
+        toggle.emit("notify::active");
+        assert.equal(toggle.active, false);
+        assert.deepEqual(settings.writes, expectedWrites);
+
+        settings.rejected.clear();
+        migrateSettings(settings);
+        assert.equal(toggle.active, false);
+        assert.equal(toggle.sensitive, true);
+        assert.equal(skip.sensitive, false);
+        toggle.active = true;
+        toggle.emit("notify::active");
+        assert.equal(readSettings(settings).autoApplyBankedResetOnUsage, true);
+        assert.equal(skip.sensitive, true);
+        assert.deepEqual(settings.writes, [
+            { key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, value: false },
+            { key: SETTINGS_BANKED_RESET_USAGE_POLICY_MIGRATED, value: true },
+            { key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, value: true },
+        ]);
+        window.close();
+    });
+}
 
 test("migration preserves defaults and all non-ring icon/display selections", () => {
     for (const icon of ["codex", "openai", "text", "icon"]) {
@@ -868,7 +927,7 @@ test("migration preserves defaults and all non-ring icon/display selections", ()
     });
 });
 
-test("preferences migrates legacy selections before binding dropdowns", () => {
+test("preferences migrates legacy selections before binding dropdowns", (t) => {
     for (const [mode, selected] of [
         ["bars", 1],
         ["percentages", 2],
@@ -878,7 +937,27 @@ test("preferences migrates legacy selections before binding dropdowns", () => {
             [SETTINGS_TOP_PANEL_INDICATOR_ICON]: "codex-ring",
             [SETTINGS_TOP_PANEL_DISPLAY_MODE]: mode,
         });
+        const connect = settings.connect;
+        const boundKeys = [];
+        t.mock.method(settings, "connect", (signal, callback) => {
+            const key = signal.slice("changed::".length);
+            if (
+                [SETTINGS_TOP_PANEL_INDICATOR_ICON, SETTINGS_TOP_PANEL_DISPLAY_MODE].includes(key)
+            ) {
+                assert.equal(settings.get_string(SETTINGS_TOP_PANEL_INDICATOR_ICON), "codex");
+                assert.equal(
+                    settings.get_string(SETTINGS_TOP_PANEL_DISPLAY_MODE),
+                    mode === "bars" ? "circular-bars" : mode,
+                );
+                boundKeys.push(key);
+            }
+            return connect.call(settings, signal, callback);
+        });
         const page = createPreferencesPage(settings, metadata, windowFixture());
+        assert.deepEqual(
+            new Set(boundKeys),
+            new Set([SETTINGS_TOP_PANEL_INDICATOR_ICON, SETTINGS_TOP_PANEL_DISPLAY_MODE]),
+        );
         const group = page.children.find((child) => child.title === "Appearance");
         assert.equal(group.children.find((child) => child.title === "Indicator icon").selected, 0);
         assert.equal(
@@ -912,13 +991,6 @@ test("readSettings preserves supported icons and legacy fallback behavior", () =
 });
 
 test("schema allows circular display and legacy icon migration, preserving defaults", () => {
-    const schema = readFileSync(
-        new URL(
-            "../src/schemas/org.gnome.shell.extensions.codex-meter.gschema.xml",
-            import.meta.url,
-        ),
-        "utf8",
-    );
     const iconKey = schema.match(/<key name="top-panel-indicator-icon"[^>]*>([\s\S]*?)<\/key>/)[1];
     assert.deepEqual(
         [...iconKey.matchAll(/<choice value='([^']+)'\/>/g)].map((match) => match[1]),
@@ -957,23 +1029,29 @@ test("preferences banked resets group keeps expiry and usage toggles separate", 
         group.children[1].subtitle,
         "Redeem below 2% remaining unless the window resets soon.",
     );
-    assert.deepEqual(settings.bindings[2], {
-        key: SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE,
-        row: group.children[1],
-        property: "active",
-        flags: 0,
-    });
-
     assert.equal(settings.bindings[1].row, group.children[0]);
     assert.equal(settings.bindings[1].property, "active");
 
-    const skipPeriods = group.children[2];
+    const [, usageSwitch, skipPeriods] = group.children;
+    assert.equal(usageSwitch.active, false);
     assert.equal(skipPeriods.sensitive, false);
     settings.set_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET, true);
     assert.equal(skipPeriods.sensitive, false);
     settings.set_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, true);
+    assert.equal(usageSwitch.active, true);
     assert.equal(skipPeriods.sensitive, true);
+    settings.setLocked(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, true);
+    assert.equal(usageSwitch.sensitive, false);
+    settings.setLocked(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, false);
+    assert.equal(usageSwitch.sensitive, true);
+    settings.rejected.add(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE);
+    usageSwitch.active = false;
+    usageSwitch.emit("notify::active");
+    assert.equal(usageSwitch.active, true);
+    assert.equal(skipPeriods.sensitive, true);
+    settings.rejected.clear();
     settings.set_boolean(SETTINGS_AUTO_APPLY_BANKED_RESET_ON_USAGE, false);
+    assert.equal(usageSwitch.active, false);
     assert.equal(skipPeriods.sensitive, false);
 });
 
@@ -1000,13 +1078,6 @@ test("readSettings preserves opt-in usage notification settings and thresholds",
 });
 
 test("usage notification schema defaults to disabled with a 1–100 threshold of 10", () => {
-    const schema = readFileSync(
-        new URL(
-            "../src/schemas/org.gnome.shell.extensions.codex-meter.gschema.xml",
-            import.meta.url,
-        ),
-        "utf8",
-    );
     const toggle = schema.match(/<key name="usage-notifications" type="b">([\s\S]*?)<\/key>/)[1];
     const threshold = schema.match(
         /<key name="usage-notification-threshold" type="u">([\s\S]*?)<\/key>/,
@@ -1094,13 +1165,6 @@ test("usage auto-redemption settings preserve independent toggles", () => {
 });
 
 test("usage auto-redemption schema is opt-in and has no threshold setting", () => {
-    const schema = readFileSync(
-        new URL(
-            "../src/schemas/org.gnome.shell.extensions.codex-meter.gschema.xml",
-            import.meta.url,
-        ),
-        "utf8",
-    );
     const toggle = schema.match(
         /<key name="auto-apply-banked-reset-on-usage" type="b">([\s\S]*?)<\/key>/,
     )[1];
@@ -1234,11 +1298,8 @@ test("selecting and resetting credentials replaces skip controls without writing
     t.after(() => {
         cache.read = async () => null;
     });
-    const settings = settingsFixture();
-    const window = windowFixture();
-    const page = createPreferencesPage(settings, metadata, window);
+    const { settings, window, page, browse, reset } = credentialsFixture();
     const row = page.children[2].children[2];
-    const [browse, reset] = page.children[4].children[0].children;
     const selectWork = async () => {
         browse.emit("clicked");
         const dialog = dialogs.at(-1);
@@ -1379,7 +1440,7 @@ test("preferences add the native page before the cache or changelog reads finish
     const prefs = new CodexMeterPreferences();
     t.mock.method(prefs, "gettext", (message) => {
         if (message === "Added") return "Добавлено";
-        if (message === "Latest feature.") return "Последняя функция.";
+
         return message;
     });
     const settings = settingsFixture({ [SETTINGS_PERCENT_DISPLAY_MODE]: "used" });
@@ -1432,14 +1493,20 @@ test("preferences add the native page before the cache or changelog reads finish
     assert.equal(settings.signals.size, 0);
 });
 
-test("preferences entry point tolerates an empty usage cache", async () => {
+test("preferences entry point tolerates an empty usage cache", async (t) => {
+    const snapshot = Promise.withResolvers();
+    const readSnapshot = t.mock.method(cache, "read", () => snapshot.promise);
     const prefs = new CodexMeterPreferences();
     const settings = settingsFixture();
     prefs.getSettings = () => settings;
     prefs.metadata = metadata;
     const window = windowFixture();
-    await prefs.fillPreferencesWindow(window);
+    prefs.fillPreferencesWindow(window);
     const row = window.children[0].children[2].children[2];
+    await new Promise(setImmediate);
+    assert.equal(readSnapshot.mock.callCount(), 1);
+    snapshot.resolve(null);
+    await new Promise(setImmediate);
     assert.deepEqual(row.children, []);
     assert.equal(row.enable_expansion, false);
     assert.deepEqual(settings.writes, []);
