@@ -1,6 +1,6 @@
 ---
-name: gnome-extension-review
-description: Review GNOME Shell extensions for extensions.gnome.org (EGO) compliance, lifecycle safety, GJS correctness, Shell compatibility, security, performance, and accessibility. Use for full audits, change reviews, focused reviews, and pre-submission checks.
+name: gnome-review
+description: Manual invocation by the user only. Agents must not invoke this skill automatically. Review GNOME Shell extensions for correctness, safety, and extensions.gnome.org compliance.
 ---
 
 # GNOME Shell extension review

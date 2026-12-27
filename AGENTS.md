@@ -7,7 +7,7 @@ Codex Meter is a GNOME Shell extension written in JavaScript ES modules for GJS.
 - Never log credentials, tokens, or authentication file contents.
 - Runtime code in `src/` must support every Shell version in `src/metadata.json`. Use GJS and `gi://` imports, not Node.js or browser APIs. Keep Shell (St/Clutter) separate from preferences (GTK/Adwaita).
 - Keep the Shell main loop responsive with asynchronous, cancellable I/O. Acquire extension resources in `enable()` and release them in `disable()`. Late callbacks must not access disabled state.
-- Follow the [GNOME and GJS guidelines](CONTRIBUTING.md#code-guidelines). Use the [GNOME extension review skill](.agents/skills/gnome-extension-review/SKILL.md) for extension reviews and publication checks.
+- Follow the [GNOME and GJS guidelines](CONTRIBUTING.md#code-guidelines). Only the user may invoke [gnome-review](.agents/skills/gnome-review/SKILL.md).
 
 ## Deliverables and acceptance criteria
 
