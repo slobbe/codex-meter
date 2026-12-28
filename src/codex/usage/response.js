@@ -1,27 +1,9 @@
 import { _ } from "../../i18n.js";
-// @ts-check
 
 import { CodexError } from "../error.js";
 import { getUsageWindowId, getUsageWindowMetadata, sortUsageQuotas } from "./model.js";
 
-/** @typedef {import("../../../types/index.js").UsageSnapshot} UsageSnapshot */
-
-/**
- * @typedef {object} CodexRateLimitWindow
- * @property {number} used_percent
- * @property {number} limit_window_seconds
- * @property {number} reset_after_seconds
- * @property {number} reset_at
- *
- * @typedef {object} CodexApiResponse
- * @property {string} plan_type
- * @property {{limit_reached: boolean} & Record<string, unknown>} rate_limit
- */
-
-/**
- * @param {Record<string, unknown>} api
- * @returns {UsageSnapshot}
- */
+// used_percent is a percentage; window durations and reset timestamps use seconds.
 export function toUsageSnapshot(api) {
     assertApiResponseShape(api);
     const windows = getUsageWindows(api.rate_limit);
@@ -35,10 +17,6 @@ export function toUsageSnapshot(api) {
     };
 }
 
-/**
- * @param {Record<string, unknown>} api
- * @returns {asserts api is CodexApiResponse & Record<string, unknown>}
- */
 function assertApiResponseShape(api) {
     if (typeof api.plan_type !== "string") {
         throwUnexpected("plan_type is missing or not a string");
@@ -53,9 +31,7 @@ function assertApiResponseShape(api) {
     }
 }
 
-/** @param {Record<string, unknown>} rateLimit */
 function getUsageWindows(rateLimit) {
-    /** @type {[string, CodexRateLimitWindow][]} */
     const windows = [];
     for (const [name, window] of Object.entries(rateLimit)) {
         if (!name.endsWith("_window") || window == null) continue;
@@ -65,10 +41,6 @@ function getUsageWindows(rateLimit) {
     return windows;
 }
 
-/**
- * @param {[string, CodexRateLimitWindow][]} windows
- * @param {boolean} limitReached
- */
 function toUsageQuotas(windows, limitReached) {
     if (windows.length === 0) {
         throwUnexpected("rate_limit does not contain a usage window");
@@ -94,10 +66,6 @@ function toUsageQuotas(windows, limitReached) {
     );
 }
 
-/**
- * @param {CodexRateLimitWindow} window
- * @param {boolean} limitReached
- */
 function toUsageQuota(window, limitReached) {
     const seconds = window.limit_window_seconds;
     return {
@@ -111,7 +79,6 @@ function toUsageQuota(window, limitReached) {
     };
 }
 
-/** @param {unknown} value */
 function toUsageCredits(value) {
     if (!isObject(value)) return undefined;
 
@@ -124,17 +91,11 @@ function toUsageCredits(value) {
     };
 }
 
-/** @param {unknown} value */
 function toBankedResetCount(value) {
     if (!isObject(value) || !Number.isFinite(value.available_count)) return undefined;
     return Math.max(0, Math.trunc(value.available_count));
 }
 
-/**
- * @param {unknown} value
- * @param {string} path
- * @returns {asserts value is CodexRateLimitWindow}
- */
 function assertWindow(value, path) {
     if (!isObject(value)) {
         throwUnexpected(`${path} is missing or not an object`);
@@ -151,18 +112,10 @@ function assertWindow(value, path) {
     }
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, any>}
- */
 function isObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * @param {string} message
- * @returns {never}
- */
 function throwUnexpected(message) {
     throw new CodexError(
         "unexpected-response",

@@ -1,29 +1,7 @@
 import { _ } from "../../i18n.js";
-// @ts-check
 
 import { CodexError } from "../error.js";
 
-/**
- * @typedef {object} CodexBankedResetCredit
- * @property {string} id
- * @property {string} status
- * @property {string | null} [reset_type]
- * @property {string | null} [granted_at]
- * @property {string | null} [expires_at]
- * @property {string | null} [profile_image_url]
- * @property {string | null} [profile_user_id]
- * @property {string | null} [title]
- * @property {string | null} [description]
- *
- * @typedef {object} CodexBankedResetListResponse
- * @property {number} available_count
- * @property {CodexBankedResetCredit[]} credits
- */
-
-/**
- * @param {Record<string, unknown>} response
- * @returns {CodexBankedResetListResponse}
- */
 export function toListResponse(response) {
     if (!Number.isFinite(response.available_count)) {
         throwUnexpected("available_count is missing or not a finite number");
@@ -71,21 +49,16 @@ export function toListResponse(response) {
         }
     }
 
-    return /** @type {CodexBankedResetListResponse} */ (response);
+    return response;
 }
 
 export class BankedResetRedemptionError extends CodexError {
-    /** @param {string} outcome @param {string} message */
     constructor(outcome, message) {
         super("redemption-failed", message, `Codex banked reset redemption returned ${outcome}`);
         this.outcome = outcome;
     }
 }
 
-/**
- * @param {Record<string, unknown>} response
- * @returns {{code: "reset", windows_reset?: number}}
- */
 export function toRedeemResponse(response) {
     let failureMessage;
     switch (response.code) {
@@ -99,7 +72,7 @@ export function toRedeemResponse(response) {
             ) {
                 throwUnexpected("windows_reset is not a positive integer for a reset outcome");
             }
-            return /** @type {{code: "reset", windows_reset?: number}} */ (response);
+            return response;
         case "nothing_to_reset":
             failureMessage = _(
                 "Reset not redeemed. Codex reported nothing to reset. Keep this reset for later.",
@@ -121,7 +94,6 @@ export function toRedeemResponse(response) {
     throw new BankedResetRedemptionError(response.code, failureMessage);
 }
 
-/** @param {CodexBankedResetCredit[]} credits */
 export function selectCreditToRedeem(credits) {
     let earliest = null;
     let earliestExpiry = Infinity;
@@ -137,12 +109,6 @@ export function selectCreditToRedeem(credits) {
     return earliest;
 }
 
-/**
- * @param {CodexBankedResetCredit[]} credits
- * @param {number} nowMs
- * @param {number} windowMs
- * @returns {CodexBankedResetCredit | null}
- */
 export function selectCreditExpiringWithin(credits, nowMs, windowMs) {
     const expiresBy = nowMs + windowMs;
     return (
@@ -161,18 +127,10 @@ export function selectCreditExpiringWithin(credits, nowMs, windowMs) {
     );
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
 function isObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * @param {string} message
- * @returns {never}
- */
 function throwUnexpected(message) {
     throw new CodexError(
         "unexpected-response",

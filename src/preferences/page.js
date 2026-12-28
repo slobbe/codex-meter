@@ -33,10 +33,6 @@ import {
     SETTINGS_USAGE_NOTIFICATION_THRESHOLD,
 } from "./settings.js";
 
-/**
- * @param {Gtk.Window} window
- * @param {() => void} cleanup
- */
 export function onWindowRemoved(window, cleanup) {
     // A close request can be stopped. Wait until GTK removes the window.
     const toplevels = Gtk.Window.get_toplevels();
@@ -47,7 +43,6 @@ export function onWindowRemoved(window, cleanup) {
     });
 }
 
-/** @param {() => {version: string, markup: string} | null} getReleaseNotes */
 export function createPreferencesPage(settings, metadata, window, getReleaseNotes = () => null) {
     migrateSettings(settings);
     const settingsSignalIds = [];

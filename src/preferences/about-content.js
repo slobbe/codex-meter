@@ -1,9 +1,4 @@
-/**
- * Convert the latest entry in the project's changelog to libadwaita release notes.
- *
- * @param {string} changelog
- * @returns {{version: string, markup: string} | null}
- */
+// Convert the latest entry in the project's changelog to libadwaita release notes.
 export function parseReleaseNotes(changelog) {
     let heading;
     let fence = null;
@@ -41,14 +36,9 @@ export function parseReleaseNotes(changelog) {
     return markup ? { version, markup } : null;
 }
 
-/**
- * Format metadata descriptions as Pango markup, not AppStream release-note markup.
- * Supports headings, lists, quotes, fenced code, emphasis, links and inline code.
- * Raw HTML is displayed as text; this is not a full CommonMark implementation.
- *
- * @param {string} description
- * @returns {string}
- */
+// Format metadata descriptions as Pango markup, not AppStream release-note markup.
+// Supports headings, lists, quotes, fenced code, emphasis, links and inline code.
+// Raw HTML is displayed as text; this is not a full CommonMark implementation.
 export function formatDescription(description) {
     return parseMarkdown(description)
         .map((block) => {
@@ -68,19 +58,15 @@ export function formatDescription(description) {
         .join("\n\n");
 }
 
-/** @param {string} text */
 function openingFence(text) {
     return text.match(/^ {0,3}(`{3,}|~{3,})/)?.[1] ?? null;
 }
 
-/** @param {string} text @param {string} fence */
 function closesFence(text, fence) {
     return new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \t]*$`).test(text);
 }
 
-/** @param {string} markdown */
 function parseMarkdown(markdown) {
-    /** @type {{type: string, lines: string[], ordered?: boolean, start?: number}[]} */
     const blocks = [];
     let current = null;
     let fence = null;
@@ -133,14 +119,8 @@ function parseMarkdown(markdown) {
     return blocks;
 }
 
-/**
- * Render inline Markdown directly to the target markup so generated tags and
- * code spans are never interpreted as Markdown or raw HTML.
- *
- * @param {string} text
- * @param {"code" | "tt"} codeTag
- * @param {number} depth
- */
+// Render inline Markdown directly to the target markup so generated tags and
+// code spans are never interpreted as Markdown or raw HTML.
 function formatText(text, codeTag, depth = 0) {
     if (depth >= 20) return escapeMarkup(text);
     let markup = "";
@@ -200,14 +180,12 @@ function formatText(text, codeTag, depth = 0) {
     return markup;
 }
 
-/** @param {string} text @param {number} index */
 function isEscaped(text, index) {
     let start = index;
     while (text[start - 1] === "\\") start--;
     return (index - start) % 2 !== 0;
 }
 
-/** @param {string} text */
 function escapeMarkup(text) {
     return text
         .replace(/&/g, "&amp;")

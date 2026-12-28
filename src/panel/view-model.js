@@ -209,13 +209,7 @@ export function formatDuration(totalSeconds) {
     return format(_("%dm"), minutes);
 }
 
-/**
- * Format a UNIX timestamp given in seconds into time or datetime string
- *
- * @param value UNIX timestamp in seconds
- * @param date whether to format a datetime or time only
- * @returns formatted string
- */
+// Format a UNIX timestamp in seconds as a time or datetime string.
 export function formatUnixTimestamp(value, date = true) {
     if (!Number.isFinite(value)) return "--";
     const timestamp = new Date(value * 1000);
@@ -223,13 +217,7 @@ export function formatUnixTimestamp(value, date = true) {
     return formatTimestamp(timestamp, date);
 }
 
-/**
- * Format an ISO timestamp or Date into a time or datetime string
- *
- * @param value ISO timestamp or Date
- * @param date whether to format a datetime or time only
- * @returns formatted string
- */
+// Format an ISO timestamp or Date as a time or datetime string.
 export function formatTimestamp(value, date = true) {
     if (!value) return "--";
     const options = date
@@ -243,11 +231,7 @@ export function formatTimestamp(value, date = true) {
     }
 }
 
-/**
- * Calculate seconds from now until timestamp
- *
- * @param unixTimestamp UNIX timestamp in seconds
- */
+// Calculate seconds from now to a UNIX timestamp in seconds.
 export function secondsUntil(unixTimestamp) {
     if (!Number.isFinite(unixTimestamp)) return null;
     return Math.max(0, Math.round(unixTimestamp - Date.now() / 1000));

@@ -141,11 +141,8 @@ export default class CodexMeterExtension extends Extension {
         }
     }
 
-    /**
-     * @param {string} body
-     * @param {(shown: boolean) => void} [onDelivery] Called once: true on Shell acknowledgment,
-     * false if destroyed first. Acknowledgment can occur during submission.
-     */
+    // onDelivery fires once: true on Shell acknowledgment or false if destroyed first.
+    // Acknowledgment can occur during submission.
     _notify(body, onDelivery) {
         const title = "Codex Meter";
         const iconName = "dialog-information-symbolic";

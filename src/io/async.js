@@ -1,11 +1,5 @@
-/**
- * Run a GI callback/finish pair without changing the object's prototype.
- * Return the finish value unchanged, including any out parameters.
- * @param {object} receiver
- * @param {string} method Method name without the _async or _finish suffix
- * @param {...any} args
- * @returns {Promise<any>}
- */
+// Pass the method name without _async or _finish. Call both methods on the original
+// receiver and return the finish result unchanged, including any out parameters.
 export function callAsync(receiver, method, ...args) {
     return new Promise((resolve, reject) => {
         receiver[`${method}_async`](...args, (_source, result) => {

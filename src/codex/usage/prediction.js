@@ -1,44 +1,30 @@
-// @ts-check
-
-/** @typedef {import("../../../types/index.js").HistoryEntry} HistoryEntry */
-/** @typedef {import("../../../types/index.js").UsageSnapshot} UsageSnapshot */
-/** @typedef {import("../../../types/index.js").UsageQuota} UsageQuota */
-/** @typedef {import("../../../types/index.js").WindowPrediction} WindowPrediction */
-/** @typedef {import("../../../types/index.js").UsagePrediction} UsagePrediction */
-/** @typedef {{start: number, at: number, used: number, resetAt: number, duration: number, rate: number | null}} WindowState */
-
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const HALF_LIFE_RATIO = 0.05;
 const WARM_UP_RATIO = 1 / 30;
 const MAX_GAP_RATIO = 0.15;
 
-/** @param {number} duration Window duration in seconds. */
+// duration is in seconds.
 function halfLifeSeconds(duration) {
     return Math.min(24 * HOUR, Math.max(5 * MINUTE, duration * HALF_LIFE_RATIO));
 }
 
-/** @param {number} duration */
 function warmUpSeconds(duration) {
     return Math.min(HOUR, Math.max(10 * MINUTE, duration * WARM_UP_RATIO));
 }
 
-/** @param {number} duration */
 function maxGapSeconds(duration) {
     // Leave room for scheduling delays at the longest polling interval (30 minutes).
     return Math.min(24 * HOUR, Math.max(45 * MINUTE, duration * MAX_GAP_RATIO));
 }
 
-/** @param {UsageQuota[]} quotas */
 function longestGapSeconds(quotas) {
     return Math.max(...quotas.map((q) => maxGapSeconds(q.limitWindowSeconds ?? 0)));
 }
 
 export class UsagePredictor {
-    /** @type {Map<string, WindowState>} */
     #windows = new Map();
 
-    /** @param {UsageQuota[]} quotas */
     static shortestGapSeconds(quotas) {
         let shortest = Infinity;
         for (const quota of quotas)
@@ -46,13 +32,8 @@ export class UsagePredictor {
         return shortest;
     }
 
-    /**
-     * Replay only the connected tail of the account's chronological history.
-     * The caller supplies the current reading separately, even if it is already on disk.
-     * @param {UsageSnapshot} snapshot
-     * @param {HistoryEntry[]} rows
-     * @param {number} first First retained row.
-     */
+    // Replay the connected chronological tail; the caller supplies the current reading separately.
+    // first is the index of the first retained row.
     restore({ fetchedAt, quotas }, rows, first = 0) {
         const windows = new Map(quotas.map((quota) => [quota.id, quota]));
         const earliest = Math.min(
@@ -88,7 +69,6 @@ export class UsagePredictor {
         }
     }
 
-    /** @param {UsageSnapshot} snapshot @returns {UsagePrediction} */
     update({ fetchedAt, quotas }) {
         for (const [id, state] of this.#windows) {
             if (
@@ -107,7 +87,6 @@ export class UsagePredictor {
         };
     }
 
-    /** @param {UsageQuota} quota @param {number} at @param {number} used @returns {WindowState | null} */
     #observe({ id, resetAt, limitWindowSeconds, resetAfterSeconds }, at, used) {
         const previous = this.#windows.get(id);
         if (
@@ -160,7 +139,6 @@ export class UsagePredictor {
     }
 }
 
-/** @param {WindowState | null} state @returns {WindowPrediction} */
 function forecast(state) {
     if (!state) return { trend: "unknown", estimatedLimitAt: null };
     const { start, at, used, resetAt, rate } = state;
@@ -173,12 +151,11 @@ function forecast(state) {
     return { trend: "unsafe", estimatedLimitAt };
 }
 
-/** @param {UsageSnapshot} snapshot @param {UsagePrediction | null} prediction */
+// now is a UNIX timestamp in seconds.
 export function currentPrediction(snapshot, prediction, now = Date.now() / 1000) {
     if (!prediction || snapshot.fetchedAt === undefined) return prediction;
     const age = now - snapshot.fetchedAt;
     if (!Number.isFinite(age) || age < 0 || age > longestGapSeconds(snapshot.quotas)) return null;
-    /** @type {Record<string, WindowPrediction>} */
     const quotas = {};
     for (const { id, resetAt, limitWindowSeconds } of snapshot.quotas) {
         if (age > maxGapSeconds(limitWindowSeconds ?? 0)) continue;

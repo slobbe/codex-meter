@@ -15,8 +15,6 @@ const TIME_BANDS = [
     N_("6 pm to midnight"),
 ];
 
-/** @typedef {ReturnType<typeof import("./activity-grid-model.js").createActivityGridViewModel>} ActivityViewModel */
-
 export class ActivityGrid {
     constructor() {
         // Clutter skips non-reactive actors during key event capture.
@@ -122,7 +120,6 @@ export class ActivityGrid {
         });
     }
 
-    /** @param {ActivityViewModel} viewModel */
     update(viewModel) {
         if (!viewModel.visible) {
             this._hoveredCell = null;

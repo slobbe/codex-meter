@@ -16,13 +16,12 @@
     "homepage": "https://github.com/slobbe/codex-meter",
     "sideEffects": false,
     "scripts": {
-        "check": "tsc && npm run format:check",
+        "check": "npm run format:check",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "test": "node --test 'test/!(gjs-smoke).test.js'"
     },
     "devDependencies": {
-        "prettier": "^3.9.6",
-        "typescript": "^6.0.3"
+        "prettier": "^3.9.6"
     }
 }

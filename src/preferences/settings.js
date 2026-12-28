@@ -52,7 +52,6 @@ export function migrateSettings(settings) {
     settings.set_string(SETTINGS_TOP_PANEL_INDICATOR_ICON, "codex");
 }
 
-/** @returns {Record<string, number>} */
 export function readBankedResetSkipMinutes(settings) {
     return settings.get_value(SETTINGS_BANKED_RESET_SKIP_MINUTES).deep_unpack();
 }

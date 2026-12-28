@@ -16,16 +16,6 @@ export const ACTIVITY_CELL_LABELS = {
 // Allow one missed refresh at the longest configured polling interval (30 minutes).
 const MAX_EMPTY_GAP_SECONDS = 60 * 60;
 
-/** @typedef {import("../../types/index.js").UsageSnapshot} UsageSnapshot */
-/** @typedef {import("../../types/index.js").HistoryEntry} HistoryEntry */
-/** @typedef {"future" | "unknown" | "empty" | "low" | "medium" | "high"} ActivityCell */
-
-/**
- * @param {UsageSnapshot | null} snapshot
- * @param {Iterable<HistoryEntry>} history
- * @param {number} nowSeconds
- * @returns {{visible: boolean, title: string, summary: string, days: {label: string, dateLabel: string, cells: ActivityCell[]}[]}}
- */
 export function createActivityGridViewModel(
     snapshot,
     history = [],
@@ -46,14 +36,13 @@ export function createActivityGridViewModel(
 
     const days = Array.from({ length: ACTIVITY_GRID_DAYS }, (_, index) => {
         const date = now.getDate() - (ACTIVITY_GRID_DAYS - 1) + index;
-        /** @param {number} hour */
         const boundary = (hour) => new Date(now.getFullYear(), now.getMonth(), date, hour);
         return {
             date: boundary(0),
             blocks: BLOCK_HOURS.map((hour) => ({
                 start: boundary(hour).getTime() / 1000,
                 end: boundary(hour + 6).getTime() / 1000,
-                value: /** @type {number | null} */ (null),
+                value: null,
             })),
         };
     });
@@ -134,22 +123,10 @@ export function createActivityGridViewModel(
     };
 }
 
-/**
- * @param {Iterable<HistoryEntry>} history
- * @param {string} quotaId
- * @param {number} nowSeconds
- * @param {UsageSnapshot | null} snapshot
- * @param {UsageSnapshot["quotas"][number] | undefined} weeklyQuota
- */
 function getSamples(history, quotaId, nowSeconds, snapshot, weeklyQuota) {
-    /** @type {Map<number, {timestamp: number, usedPercent: number, resetAt: number | null}>} */
     const samples = new Map();
     let latest = -Infinity;
 
-    /**
-     * @param {number} timestamp
-     * @param {HistoryEntry["quotas"][number] | undefined} quota
-     */
     function addSample(timestamp, quota) {
         if (!Number.isFinite(timestamp) || timestamp > nowSeconds) return;
         const usedPercent = quota?.usedPercent;
