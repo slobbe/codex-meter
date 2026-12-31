@@ -10,8 +10,6 @@ import { callAsync } from "./async.js";
 const SOCKET_TIMEOUT_SECONDS = 15;
 const TRANSFER_TIMEOUT_MS = 15_000;
 
-const MAX_ERROR_BODY_LENGTH = 512;
-
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 const READ_CHUNK_BYTES = 64 * 1024;
@@ -28,24 +26,15 @@ export function stopHttpSession() {
     session?.abort();
 }
 
-function formatErrorBody(text) {
-    const normalized = text.trim().replace(/\s+/g, " ");
-    if (normalized.length <= MAX_ERROR_BODY_LENGTH) {
-        return normalized;
-    }
-    return `${normalized.slice(0, MAX_ERROR_BODY_LENGTH)}...`;
-}
-
 function parseApiResponse(text, url, config) {
     let parsed;
     try {
         parsed = JSON.parse(text);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : "Unknown JSON parse error";
+    } catch (_error) {
         throw new CodexError(
             "malformed-response",
             _(config.messages.malformedResponse),
-            `Failed to parse JSON response from ${url}: ${message}`,
+            `Failed to parse JSON response from ${url}`,
         );
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -139,9 +128,22 @@ export async function fetchJson(url, config, options = {}) {
                 });
             }
             stream = await callAsync(session, "send", message, GLib.PRIORITY_DEFAULT, cancellable);
+            cancellable.set_error_if_cancelled();
+            if (message.statusCode < 200 || message.statusCode >= 300) {
+                const technicalMessage = `Request to ${url} failed with HTTP ${message.statusCode}`;
+                if (message.statusCode === 401 || message.statusCode === 403) {
+                    throw new CodexError(
+                        "unauthorized",
+                        _(config.messages.unauthorized),
+                        technicalMessage,
+                    );
+                }
+                throw new CodexError("network", _(config.messages.refreshFailed), technicalMessage);
+            }
             data = await readResponse(stream, cancellable);
             bodyComplete = data !== null;
         } catch (error) {
+            if (error instanceof CodexError) throw error;
             if (!deadlineExpired && isCancellationError(error)) {
                 throw error;
             }
@@ -165,18 +167,6 @@ export async function fetchJson(url, config, options = {}) {
             );
         }
         const text = new TextDecoder("utf-8").decode(data);
-        if (message.statusCode < 200 || message.statusCode >= 300) {
-            const errorBody = formatErrorBody(text);
-            const technicalMessage = `Request to ${url} failed with HTTP ${message.statusCode}: ${errorBody}`;
-            if (message.statusCode === 401 || message.statusCode === 403) {
-                throw new CodexError(
-                    "unauthorized",
-                    _(config.messages.unauthorized),
-                    technicalMessage,
-                );
-            }
-            throw new CodexError("network", _(config.messages.refreshFailed), technicalMessage);
-        }
         if (data.length === 0) {
             throw new CodexError(
                 "malformed-response",

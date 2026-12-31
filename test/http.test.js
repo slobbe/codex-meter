@@ -387,7 +387,7 @@ test("fetchJson accepts exactly 1 MiB and decodes UTF-8 across chunks", async ()
     assert.equal(stream.bytesRead, MAX_RESPONSE_BYTES);
 });
 
-for (const { name, response, kind, messageKey, closesStream = true } of [
+for (const { name, response, kind, messageKey, closesStream = true, bodyMustNotBeRead = false } of [
     {
         name: "network failure",
         response: { send: () => Promise.reject(new Error("Connection refused")) },
@@ -400,18 +400,28 @@ for (const { name, response, kind, messageKey, closesStream = true } of [
         response: { status: 401, text: "Unauthorized" },
         kind: "unauthorized",
         messageKey: "unauthorized",
+        bodyMustNotBeRead: true,
     },
     {
         name: "HTTP failure",
         response: { status: 503, text: "Unavailable" },
         kind: "network",
         messageKey: "refreshFailed",
+        bodyMustNotBeRead: true,
+    },
+    {
+        name: "oversized authentication failure",
+        response: { status: 403, text: "SYNTHETIC_SECRET_MARKER".repeat(100_000) },
+        kind: "unauthorized",
+        messageKey: "unauthorized",
+        bodyMustNotBeRead: true,
     },
     {
         name: "redirect response",
         response: { status: 307, text: "Redirect" },
         kind: "network",
         messageKey: "refreshFailed",
+        bodyMustNotBeRead: true,
     },
     {
         name: "empty response",
@@ -421,7 +431,7 @@ for (const { name, response, kind, messageKey, closesStream = true } of [
     },
     {
         name: "invalid JSON",
-        response: { text: "{" },
+        response: { text: '{"marker":"SYNTHETIC_SECRET_MARKER",}' },
         kind: "malformed-response",
         messageKey: "malformedResponse",
     },
@@ -439,9 +449,15 @@ for (const { name, response, kind, messageKey, closesStream = true } of [
             assert.ok(error instanceof CodexError);
             assert.equal(error.kind, kind);
             assert.equal(error.message, config.messages[messageKey]);
+            assert.ok(!JSON.stringify(error).includes("SYNTHETIC_SECRET_MARKER"));
+            if (response.status !== undefined) {
+                assert.ok(error.technicalMessage.includes(`HTTP ${response.status}`));
+                assert.ok(!error.technicalMessage.includes(response.text));
+            }
             return true;
         });
         assert.equal(sessions[0].abortCount, 1);
+        if (bodyMustNotBeRead) assert.equal(stream.bytesRead, 0);
         assert.deepEqual(stream.closeArgs, closesStream ? [[0, null]] : []);
         assert.equal(deadlines.size, 0);
     });
