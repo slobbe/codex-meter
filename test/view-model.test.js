@@ -556,21 +556,22 @@ test("formats timestamps with exactly one formatter using the selected options",
     assert.equal(formatter.mock.callCount(), callsBefore);
 });
 
-test("formats durations using the largest unit and its nonzero adjacent unit, down to minutes", () => {
+test("rounds durations up to minutes below a day and hours otherwise", () => {
     for (const [seconds, expected] of [
         [129_600, "1d 12h"],
-        [90_060, "1d 1h"],
-        [86_460, "1d"],
+        [90_060, "1d 2h"],
+        [86_460, "1d 1h"],
         [86_400, "1d"],
-        [86_399, "23h 59m"],
+        [86_399, "1d"],
         [45_600, "12h 40m"],
         [12_300, "3h 25m"],
         [7_200, "2h"],
-        [3_601, "1h"],
+        [3_601, "1h 1m"],
         [3_600, "1h"],
-        [3_599, "59m"],
+        [3_599, "1h"],
+        [70, "2m"],
         [60, "1m"],
-        [59, "0m"],
+        [59, "1m"],
         [0, "0m"],
         [-60, "0m"],
         [NaN, "--"],
@@ -586,7 +587,7 @@ test("formats reset durations independently of the quota window", () => {
     assert.equal(formatReset({ resetAfterSeconds: 45_600 }), "resets in 12h 40m");
     assert.equal(formatReset({ resetAfterSeconds: 1_500 }), "resets in 25m");
     assert.equal(formatReset({ resetAfterSeconds: 7_200 }), "resets in 2h");
-    assert.equal(formatReset({ resetAfterSeconds: 86_460 }), "resets in 1d");
+    assert.equal(formatReset({ resetAfterSeconds: 86_460 }), "resets in 1d 1h");
 });
 
 test("formats absolute resets by duration rather than row position", (t) => {
@@ -653,7 +654,8 @@ for (const { name, trend, estimatedLimitAt, quota, expected } of [
     ...[
         [1_700_009_000, "At this pace: runs out in ~2h 30m"],
         [1_700_007_200, "At this pace: runs out in ~2h"],
-        [1_700_086_460, "At this pace: runs out in ~1d"],
+        [1_700_086_460, "At this pace: runs out in ~1d 1h"],
+        [1_700_000_060.2, "At this pace: runs out in ~2m"],
     ].map(([estimatedLimitAt, expected]) => ({
         name: `formats unsafe prediction without a reset at ${estimatedLimitAt}`,
         trend: "unsafe",
@@ -805,7 +807,7 @@ test("preserves unsafe prediction durations and reset overrides for each row", (
     );
 
     assert.equal(menu.usageItems[0].prediction, "At this pace: runs out ~2h 1m early");
-    assert.equal(menu.usageItems[1].prediction, "At this pace: runs out ~2d 2h early");
+    assert.equal(menu.usageItems[1].prediction, "At this pace: runs out ~2d 3h early");
     assert.equal(menu.usageItems[0].predictionStyle, "warning");
     assert.equal(menu.usageItems[1].predictionStyle, "warning");
     assert.equal(menu.usageItems[0].reset, "Session reset override");

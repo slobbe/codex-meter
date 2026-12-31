@@ -197,7 +197,8 @@ export function formatReset(quota) {
 
 export function formatDuration(totalSeconds) {
     if (!Number.isFinite(totalSeconds)) return "--";
-    let remaining = Math.max(0, Math.floor(totalSeconds));
+    const unitSeconds = totalSeconds >= 86_400 ? 3_600 : 60;
+    let remaining = Math.ceil(Math.max(0, totalSeconds) / unitSeconds) * unitSeconds;
     const days = Math.floor(remaining / 86400);
     remaining %= 86400;
     const hours = Math.floor(remaining / 3600);
@@ -234,7 +235,7 @@ export function formatTimestamp(value, date = true) {
 // Calculate seconds from now to a UNIX timestamp in seconds.
 export function secondsUntil(unixTimestamp) {
     if (!Number.isFinite(unixTimestamp)) return null;
-    return Math.max(0, Math.round(unixTimestamp - Date.now() / 1000));
+    return Math.max(0, unixTimestamp - Date.now() / 1000);
 }
 
 export function formatLimitPrediction(prediction, quota) {
@@ -244,10 +245,7 @@ export function formatLimitPrediction(prediction, quota) {
         return "";
     }
     if (Number.isFinite(quota?.resetAt)) {
-        const secondsBeforeReset = Math.max(
-            0,
-            Math.round(quota.resetAt - prediction.estimatedLimitAt),
-        );
+        const secondsBeforeReset = quota.resetAt - prediction.estimatedLimitAt;
         return format(_("At this pace: runs out ~%s early"), formatDuration(secondsBeforeReset));
     }
     return format(
