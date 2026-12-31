@@ -202,6 +202,40 @@ test("usage notifications are opt-in, inclusive at threshold, and deduplicated p
     assert.equal(notifications[1], "5 hours usage window exhausted.");
 });
 
+test("repeated monitor failures limit diagnostics independently without delaying retries", async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    const start = clock.now;
+    const { monitor, notifications } = fixture(() => {
+        throw new Error("private details");
+    });
+    t.after(() => {
+        clock.now = start;
+        monitor.stop();
+    });
+    enableNotifications(monitor);
+    const submit = () => monitor._notifyUsage({ quotas: [notificationQuota(100)] });
+    submit();
+    clock.now += 3599;
+    submit();
+    monitor.refreshUsage = async () => {
+        throw new Error("private details");
+    };
+    monitor.refreshBankedResets = async () => null;
+    await monitor.refreshManually();
+    await monitor.refreshManually();
+    clock.now++;
+    submit();
+    assert.equal(notifications.length, 3);
+    assert.deepEqual(
+        warn.mock.calls.map(({ arguments: args }) => args),
+        [
+            ["Unable to submit usage notification"],
+            ["Manual refresh failed"],
+            ["Unable to submit usage notification"],
+        ],
+    );
+});
+
 test("a failed alert submission can retry without logging the thrown error", (t) => {
     const warn = t.mock.method(console, "warn", () => {});
     let fail = true;

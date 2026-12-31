@@ -35,6 +35,7 @@ const BANKED_RESET_POPUP_COOLDOWN_US = 5 * 60 * 1_000_000;
 
 const AUTO_APPLY_BANKED_RESET_WINDOW_MS = 60 * 60 * 1000;
 const ACCOUNT_EXHAUSTION = Symbol("account exhaustion");
+const FAILURE_LOG_INTERVAL_US = 60 * 60 * 1_000_000;
 
 function notificationAccountIdentity(credentials) {
     if (!credentials) return null;
@@ -46,23 +47,9 @@ function notificationAccountIdentity(credentials) {
     )}`;
 }
 
-function queueUsageAlert(notify, state, level, message) {
-    // A reservation prevents duplicate banners while Shell queues the first one.
-    const pending = Symbol(level);
-    state[level] = pending;
-    const settle = (shown) => {
-        if (state[level] === pending) state[level] = shown;
-    };
-    try {
-        notify(message, settle);
-    } catch (_error) {
-        settle(false);
-        console.warn("Unable to submit usage notification");
-    }
-}
-
 export class CodexMonitor {
     onChange = null;
+    _nextFailureLog = new Map();
 
     constructor(
         settings,
@@ -132,6 +119,15 @@ export class CodexMonitor {
         this._settingsSignalIds = this._connectSettings();
     }
 
+    // Only fixed messages belong here: never retain account data or exception text.
+    _logFailure(message, level = "warn") {
+        const now = GLib.get_monotonic_time();
+        if (now < (this._nextFailureLog.get(message) ?? 0)) return;
+        this._nextFailureLog.set(message, now + FAILURE_LOG_INTERVAL_US);
+        if (level === "error") console.error(message);
+        else console.warn(message);
+    }
+
     get state() {
         const inventoryStale = this._isBankedResetInventoryStale();
         return {
@@ -170,7 +166,7 @@ export class CodexMonitor {
                     .then(() => this._refreshUsageAfterCredentialsChange())
                     .catch(() => {
                         if (!this._lifecycleCancellable.is_cancelled())
-                            console.error("Refresh after credential change failed");
+                            this._logFailure("Refresh after credential change failed", "error");
                     });
             });
         } catch (_error) {
@@ -275,7 +271,7 @@ export class CodexMonitor {
         if (usageDue || expiryDue) {
             void this._refreshInBackground(usageDue, expiryDue, cache).catch(() => {
                 if (!this._lifecycleCancellable.is_cancelled())
-                    console.error("Background refresh failed");
+                    this._logFailure("Background refresh failed", "error");
             });
         }
     }
@@ -324,10 +320,10 @@ export class CodexMonitor {
                             result.status === "rejected" && !isCancellationError(result.reason),
                     )
                 )
-                    console.warn("Manual refresh failed");
+                    this._logFailure("Manual refresh failed");
             }
         } catch (error) {
-            if (!isCancellationError(error)) console.warn("Manual refresh failed");
+            if (!isCancellationError(error)) this._logFailure("Manual refresh failed");
         }
     }
 
@@ -635,7 +631,10 @@ export class CodexMonitor {
                             try {
                                 this._emitChange();
                             } catch (_error) {
-                                console.error("Unable to publish banked reset dispatch");
+                                this._logFailure(
+                                    "Unable to publish banked reset dispatch",
+                                    "error",
+                                );
                             }
                         }
                     },
@@ -687,7 +686,7 @@ export class CodexMonitor {
             if (failure) {
                 if (consume && !sameAccount) return;
                 if (!isCancellationError(failure)) {
-                    if (automatic) console.warn("Unable to auto-redeem Codex banked reset");
+                    if (automatic) this._logFailure("Unable to auto-redeem Codex banked reset");
                     else this._notify(formatBankedResetFailure(failure));
                 }
                 if (sameAccount && (ambiguous || unavailable)) {
@@ -816,7 +815,7 @@ export class CodexMonitor {
             })
             .catch(() => {
                 if (!this._lifecycleCancellable.is_cancelled())
-                    console.error("Banked reset inventory recovery failed");
+                    this._logFailure("Banked reset inventory recovery failed", "error");
             });
     }
 
@@ -1116,7 +1115,7 @@ export class CodexMonitor {
             if (validated && ownsResult() && this._snapshot === snapshot) this._emitChange();
         } catch (error) {
             if (isCurrent() && !isCancellationError(error) && !isCodexError(error))
-                console.warn("Startup cache load failed");
+                this._logFailure("Startup cache load failed");
         }
     }
 
@@ -1125,7 +1124,7 @@ export class CodexMonitor {
             return await this._usageService.readCachedSnapshot(options);
         } catch (error) {
             if (!isCancellationError(error) && !isCodexError(error))
-                console.warn("Usage cache read failed");
+                this._logFailure("Usage cache read failed");
             return null;
         }
     }
@@ -1142,7 +1141,7 @@ export class CodexMonitor {
             return ownsSnapshot() && hasSameCodexAccount(credentials, current);
         } catch (error) {
             if (ownsSnapshot() && !isCancellationError(error) && !isCodexError(error))
-                console.warn("Usage snapshot hydration failed");
+                this._logFailure("Usage snapshot hydration failed");
             return false;
         }
     }
@@ -1173,6 +1172,21 @@ export class CodexMonitor {
         } catch (error) {
             if (isCancellationError(error)) throw error;
             if (ownsSnapshot()) this._history = [];
+        }
+    }
+
+    _queueUsageAlert(state, level, message) {
+        // A reservation prevents duplicate banners while Shell queues the first one.
+        const pending = Symbol(level);
+        state[level] = pending;
+        const settle = (shown) => {
+            if (state[level] === pending) state[level] = shown;
+        };
+        try {
+            this._notify(message, settle);
+        } catch (_error) {
+            settle(false);
+            this._logFailure("Unable to submit usage notification");
         }
     }
 
@@ -1228,8 +1242,7 @@ export class CodexMonitor {
                 if (!state.exhausted) {
                     if (baseline) state.exhausted = true;
                     else {
-                        queueUsageAlert(
-                            this._notify,
+                        this._queueUsageAlert(
                             state,
                             "exhausted",
                             format(
@@ -1247,8 +1260,7 @@ export class CodexMonitor {
             ) {
                 if (baseline) state.warned = true;
                 else {
-                    queueUsageAlert(
-                        this._notify,
+                    this._queueUsageAlert(
                         state,
                         "warned",
                         format(
@@ -1268,8 +1280,7 @@ export class CodexMonitor {
         if (needsAccountAlert && !accountState.exhausted && !accountState.windows.size) {
             if (baseline) accountState.exhausted = true;
             else {
-                queueUsageAlert(
-                    this._notify,
+                this._queueUsageAlert(
                     accountState,
                     "exhausted",
                     _("Codex account usage limit reached."),
@@ -1316,7 +1327,7 @@ export class CodexMonitor {
             const alert = state.resetAlert;
             if (alert && alert.expiresAt <= now) state.resetAlert = null;
             else if (alert?.shown === false && (quota.resetAt ?? Infinity) > now)
-                queueUsageAlert(this._notify, alert, "shown", alert.message);
+                this._queueUsageAlert(alert, "shown", alert.message);
         }
     }
 
@@ -1369,7 +1380,7 @@ export class CodexMonitor {
                 usageRefresh,
             ]);
             if (usageResult.status === "rejected" && !isCancellationError(usageResult.reason))
-                console.warn("Usage refresh for auto-apply failed");
+                this._logFailure("Usage refresh for auto-apply failed");
             if (inventory.status === "rejected") throw inventory.reason;
             const response = inventory.value;
             // A usage failure does not invalidate an independent expiry check.
