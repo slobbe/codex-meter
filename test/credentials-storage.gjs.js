@@ -65,7 +65,7 @@ function removeTree(file) {
 }
 
 try {
-    const { UsageService } = await import("../src/codex/usage/service.js");
+    const { HistoryAccess, UsageService } = await import("../src/codex/usage/service.js");
     const { CodexMonitor } = await import("../src/background/monitor.js");
     const { writeSnapshot } = await import("../src/codex/usage/snapshot.js");
     const { appendHistoryRow, HISTORY_PATH, MAX_HISTORY_ENTRIES, rewriteHistory } =
@@ -922,7 +922,8 @@ try {
             "custom credentials cannot adopt default legacy history",
         );
         const interrupted = new Gio.Cancellable();
-        const importing = new UsageService();
+        const sharedHistoryAccess = new HistoryAccess();
+        const importing = new UsageService(undefined, sharedHistoryAccess);
         Gio.File.prototype.replace_contents_async = function (...args) {
             if (this.get_path() === destination) {
                 interrupted.cancel();
@@ -946,12 +947,13 @@ try {
             "another account cannot claim an interrupted migration",
         );
         await writeCredentials(migrationAuth, "import-account");
+        const retryingService = new UsageService(undefined, sharedHistoryAccess);
         assertEqual(
-            (await importing.readCachedSnapshot())?.planType,
+            (await retryingService.readCachedSnapshot())?.planType,
             "legacy",
-            "default account automatically restores a v0.12 snapshot before live refresh",
+            "another service retries the interrupted owner's migration",
         );
-        const imported = await collectHistory(importing);
+        const imported = await collectHistory(retryingService);
         assertEqual(imported.length, 2, "import merges legacy history with existing account rows");
         assertEqual(
             imported[1].quotas[0].usedPercent,
@@ -964,16 +966,87 @@ try {
             "import preserves the original history",
         );
         assertEqual(
-            (await collectHistory(new UsageService(migrationAuth))).length,
+            (await collectHistory(new UsageService(undefined, sharedHistoryAccess))).length,
             2,
-            "repeated import is idempotent",
+            "repeated import is idempotent across services",
         );
         await writeCredentials(migrationAuth, "other-import-account");
-        const other = new UsageService();
+        const other = new UsageService(undefined, sharedHistoryAccess);
         assertEqual(
             (await collectHistory(other)).length,
             0,
             "receipt prevents another account from adopting legacy data",
+        );
+
+        receipt.delete(null);
+        const competingAccountA = await writeCredentials(migrationAuth, "import-account");
+        let competingAccountB;
+        const competingHistoryAccess = new HistoryAccess();
+        const accountAFirst = new UsageService(undefined, competingHistoryAccess);
+        const accountBService = new UsageService(undefined, competingHistoryAccess);
+        const accountASecond = new UsageService(undefined, competingHistoryAccess);
+        let releaseReservation;
+        let reservationReached;
+        const beforeReservation = new Promise((resolve) => (reservationReached = resolve));
+        const reservationGate = new Promise((resolve) => (releaseReservation = resolve));
+        let receiptReads = 0;
+        let receiptWrites = 0;
+        const interruptCompletion = new Gio.Cancellable();
+        Gio.File.prototype.load_contents_async = function (...args) {
+            if (this.equal(receipt)) receiptReads++;
+            return load.apply(this, args);
+        };
+        Gio.File.prototype.replace_contents_async = async function (...args) {
+            if (this.equal(receipt)) {
+                receiptWrites++;
+                if (receiptWrites === 2) interruptCompletion.cancel();
+                reservationReached();
+                await reservationGate;
+            }
+            return replace.apply(this, args);
+        };
+        try {
+            const firstA = assertRejects(
+                () =>
+                    accountAFirst.readCachedSnapshot({
+                        credentials: competingAccountA,
+                        cancellable: interruptCompletion,
+                    }),
+                (error) => error?.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED),
+                "interrupted completion leaves the reservation intact",
+            );
+            await beforeReservation;
+            competingAccountB = await writeCredentials(migrationAuth, "competing-account");
+            const pendingB = accountBService.readCachedSnapshot({ credentials: competingAccountB });
+            await writeCredentials(migrationAuth, "import-account");
+            const pendingA = accountASecond.readCachedSnapshot({ credentials: competingAccountA });
+            assertEqual(receiptReads, 1, "B cannot check the receipt before A reserves it");
+            releaseReservation();
+            await Promise.all([firstA, pendingB, pendingA]);
+        } finally {
+            releaseReservation();
+            Gio.File.prototype.load_contents_async = load;
+            Gio.File.prototype.replace_contents_async = replace;
+        }
+        const finalReceipt = JSON.parse(await readFile(receipt.get_path()));
+        assertEqual(
+            finalReceipt.accountFingerprint,
+            competingAccountA.accountFingerprint,
+            "competing A/B/A migrations keep the reservation with A",
+        );
+        assertEqual(finalReceipt.completed, true, "A retries the interrupted completion");
+        assertEqual(receiptWrites, 3, "retry reuses the pending reservation");
+        assertEqual(
+            Gio.File.new_for_path(
+                GLib.build_filenamev([
+                    STATE_DIR,
+                    "codex",
+                    competingAccountB.accountFingerprint,
+                    "usage-history.jsonl",
+                ]),
+            ).query_exists(null),
+            false,
+            "queued B does not import legacy history between A attempts",
         );
         print("ok - automatic one-time v0.12 migration to the default account");
 

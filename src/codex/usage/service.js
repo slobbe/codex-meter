@@ -22,6 +22,7 @@ import {
 import { readSnapshot, SNAPSHOT_PATH, writeSnapshot } from "./snapshot.js";
 import { importLegacyUsage } from "./legacy-usage.js";
 
+const LEGACY_RECEIPT = Symbol("shared legacy migration receipt");
 const HISTORY_COMPACTION_BATCH = 128;
 const HISTORY_COMPACTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -67,11 +68,10 @@ export class UsageService {
     #previousHistoryDirectory = null;
     #previousSnapshotPath = null;
     #usesDefaultCredentials;
+    #legacyCheckedFor = null;
     #snapshots = new WeakMap();
     #predictor;
     #predictionAccount = null;
-
-    #legacyImport = null;
 
     constructor(credentialsPath = DEFAULT_CREDENTIALS_PATH, historyAccess = new HistoryAccess()) {
         this.#historyAccess = historyAccess;
@@ -200,35 +200,24 @@ export class UsageService {
 
     async #importLegacyUsage(credentials, cancellable) {
         const fingerprint = credentials.accountFingerprint;
-        if (!fingerprint || !this.#usesDefaultCredentials) return;
+        if (!fingerprint || !this.#usesDefaultCredentials || this.#legacyCheckedFor === fingerprint)
+            return;
 
-        // Serialize imports across accounts so they cannot race to claim the receipt.
-        while (this.#legacyImport && this.#legacyImport.fingerprint !== fingerprint) {
-            const previous = this.#legacyImport;
-            await previous.promise.catch(() => {});
-            if (this.#legacyImport === previous) this.#legacyImport = null;
-            cancellable?.set_error_if_cancelled();
-        }
-        if (!this.#legacyImport) {
-            const attempt = { fingerprint, promise: null };
-            this.#legacyImport = attempt;
-            const historyPath = accountHistoryPath(this.#historyDirectory, fingerprint);
-            attempt.promise = this.#historyAccess
-                .run(historyPath, () =>
-                    importLegacyUsage({
-                        credentialsPath: this.credentialsPath,
-                        credentials,
-                        historyPath,
-                        snapshotPath: this.snapshotPath,
-                        cancellable,
-                    }),
-                )
-                .catch((error) => {
-                    if (this.#legacyImport === attempt) this.#legacyImport = null;
-                    throw error;
+        // The receipt belongs to all accounts, but normal writes only lock the account path.
+        const historyPath = accountHistoryPath(this.#historyDirectory, fingerprint);
+        await this.#historyAccess.run(LEGACY_RECEIPT, () =>
+            this.#historyAccess.run(historyPath, async () => {
+                cancellable?.set_error_if_cancelled();
+                await importLegacyUsage({
+                    credentialsPath: this.credentialsPath,
+                    credentials,
+                    historyPath,
+                    snapshotPath: this.snapshotPath,
+                    cancellable,
                 });
-        }
-        await this.#legacyImport.promise;
+                this.#legacyCheckedFor = fingerprint;
+            }),
+        );
     }
 
     async #loadHistory(credentials, cancellable) {
