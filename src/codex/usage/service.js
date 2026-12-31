@@ -13,11 +13,14 @@ import {
     appendHistoryRow,
     compareHistoryTimestamps,
     hasSameQuotaValues,
+    historyBudget,
     MAX_HISTORY_AGE_MS,
     MAX_HISTORY_ENTRIES,
+    mergeHistory,
     normalizeHistoryEntry,
     readHistory,
     rewriteHistory,
+    writeHistoryRows,
 } from "./history.js";
 import { readSnapshot, SNAPSHOT_PATH, writeSnapshot } from "./snapshot.js";
 import { importLegacyUsage } from "./legacy-usage.js";
@@ -287,30 +290,21 @@ export class UsageService {
             this.#previousHistoryDirectory,
             credentials.accountFingerprint,
         );
-        const previous = await readHistory(previousPath, cancellable, false);
+        const budget = historyBudget();
+        const previous = await readHistory(previousPath, cancellable, false, budget);
         if (!previous.length) return null;
 
         const path = destination.get_path();
         const info = await historyFileInfo(destination, cancellable);
-        const current = info ? await readHistory(path, cancellable, false) : [];
-        const canonical = new Map(current.map((row) => [JSON.stringify(row), row]));
-        const alias = new Map(previous.map((row) => [JSON.stringify(row), row]));
-        for (const key of canonical.keys()) alias.delete(key);
-        // At the retention limit, prefer canonical rows when timestamps tie.
-        const rows = [...alias.values(), ...canonical.values()]
-            .sort(compareHistoryTimestamps)
-            .slice(-MAX_HISTORY_ENTRIES);
-        if (
-            rows.length === current.length &&
-            rows.every((row) => canonical.has(JSON.stringify(row)))
-        )
-            return current;
+        const current = info ? await readHistory(path, cancellable, false, budget) : [];
+        const rows = await mergeHistory(previous, current, cancellable);
+        if (rows === current) return current;
 
         // Use the normal private writer to validate the storage directory and stage complete JSONL.
         const stagingPath = `${path}.${GLib.uuid_string_random()}.tmp`;
         const staging = Gio.File.new_for_path(stagingPath);
         try {
-            await rewriteHistory(rows, stagingPath, cancellable);
+            await writeHistoryRows(rows, stagingPath, cancellable);
             const [, bytes] = info ? await callAsync(staging, "load_contents", cancellable) : [];
             await getCodexCredentials(cancellable, this.credentialsPath, credentials);
             this.#historyAccess.recoveryVersion++;

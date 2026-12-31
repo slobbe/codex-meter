@@ -9,7 +9,30 @@ export const MAX_HISTORY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY_ROW_BYTES = 2 * 1024 * 1024;
 export const HISTORY_PATH = GLib.build_filenamev([STATE_DIR, "codex", "usage-history.jsonl"]);
 
-export async function readHistory(path = HISTORY_PATH, cancellable = null, repair = true) {
+const BATCH_ROWS = 512;
+
+// The original alias remains on disk after recovery. Allow two full inputs
+// with eight compact quotas per row, but also cap large IDs and optional fields.
+export function historyBudget() {
+    return { bytes: 16 * 1024 * 1024, quotas: 2 * MAX_HISTORY_ENTRIES * 8 };
+}
+
+async function yieldToShell(cancellable) {
+    await new Promise((resolve) => {
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+    cancellable?.set_error_if_cancelled();
+}
+
+export async function readHistory(
+    path = HISTORY_PATH,
+    cancellable = null,
+    repair = true,
+    budget = historyBudget(),
+) {
     const decoder = new TextDecoder("utf-8");
     const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
     const entries = [];
@@ -21,9 +44,20 @@ export async function readHistory(path = HISTORY_PATH, cancellable = null, repai
     const addRow = (bytes) => {
         const text = decoder.decode(bytes).trim();
         if (!text) return;
+        let parsed;
+        try {
+            parsed = JSON.parse(text);
+        } catch (_error) {
+            needsRewrite = true;
+            return;
+        }
+        if (Array.isArray(parsed?.quotas)) {
+            budget.quotas -= parsed.quotas.length;
+            if (budget.quotas < 0) throw new RangeError("History exceeds quota limit");
+        }
         let row;
         try {
-            row = normalizeHistoryEntry(JSON.parse(text));
+            row = normalizeHistoryEntry(parsed);
         } catch (_error) {
             row = null;
         }
@@ -44,6 +78,7 @@ export async function readHistory(path = HISTORY_PATH, cancellable = null, repai
         await readFileChunks(
             path,
             (bytes) => {
+                budget.bytes -= bytes.length;
                 for (let offset = 0; offset < bytes.length;) {
                     const end = bytes.indexOf(0x0a, offset);
                     const part = bytes.subarray(offset, end === -1 ? bytes.length : end);
@@ -81,6 +116,7 @@ export async function readHistory(path = HISTORY_PATH, cancellable = null, repai
                 }
             },
             cancellable,
+            budget.bytes,
         );
     } catch (error) {
         if (isNotFoundError(error.cause)) return [];
@@ -108,16 +144,32 @@ export async function appendHistoryRow(row, path = HISTORY_PATH, cancellable = n
 }
 
 export async function rewriteHistory(rows, path = HISTORY_PATH, cancellable = null) {
-    await writeHistoryRows(normalizeHistoryEntries(rows), path, cancellable);
-}
-
-function writeHistoryRows(rows, path, cancellable) {
-    return writeFile(
+    const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
+    const entries = [];
+    for (let i = 0; i < rows.length; i++) {
+        if (i && i % BATCH_ROWS === 0) await yieldToShell(cancellable);
+        const row = normalizeHistoryEntry(rows[i]);
+        const timestamp = row ? Date.parse(row.timestamp) : NaN;
+        if (timestamp >= minTimestamp) entries.push({ row, timestamp });
+    }
+    trimHistory(entries);
+    await writeHistoryRows(
+        entries.map(({ row }) => row),
         path,
-        // A newline also represents empty JSONL without a zero-length Gio write.
-        rows.map((row) => JSON.stringify(row)).join("\n") + "\n",
         cancellable,
     );
+}
+
+/** Write already normalized and retained rows without rebuilding their quota objects. */
+export async function writeHistoryRows(rows, path, cancellable) {
+    const chunks = [];
+    for (let i = 0; i < rows.length; i += BATCH_ROWS) {
+        if (i) await yieldToShell(cancellable);
+        const batch = rows.slice(i, i + BATCH_ROWS);
+        chunks.push(batch.map((row) => JSON.stringify(row)).join("\n"));
+    }
+    // A newline also represents empty JSONL without a zero-length Gio write.
+    await writeFile(path, chunks.join("\n") + "\n", cancellable);
 }
 
 function trimHistory(entries) {
@@ -130,13 +182,51 @@ export function compareHistoryTimestamps(left, right) {
     return Date.parse(left.timestamp) - Date.parse(right.timestamp);
 }
 
-export function normalizeHistoryEntries(rows) {
-    const minTimestamp = Date.now() - MAX_HISTORY_AGE_MS;
-    return rows
-        .map(normalizeHistoryEntry)
-        .filter((row) => row !== null && Date.parse(row.timestamp) >= minTimestamp)
-        .sort(compareHistoryTimestamps)
-        .slice(-MAX_HISTORY_ENTRIES);
+/** Merge sorted inputs. Return the original canonical array when no replacement is needed. */
+export async function mergeHistory(previous, current, cancellable = null) {
+    const rows = [];
+    const seen = new Set();
+    const canonical = [];
+    const timeAt = (input, index) =>
+        index < input.length ? Date.parse(input[index].timestamp) : Infinity;
+    let i = 0;
+    let j = 0;
+    let previousTime = timeAt(previous, i);
+    let currentTime = timeAt(current, j);
+    while (i < previous.length || j < current.length) {
+        if ((i + j) % BATCH_ROWS === 0 && i + j > 0) await yieldToShell(cancellable);
+        const time = Math.min(previousTime, currentTime);
+        const fromCurrent = time === currentTime;
+        const row = fromCurrent ? current[j++] : previous[i++];
+        if (fromCurrent) currentTime = timeAt(current, j);
+        else previousTime = timeAt(previous, i);
+
+        // Only equal timestamps can be duplicates. Check canonical rows first,
+        // but emit them last so they win when the retention boundary splits a tie.
+        const tied = time === currentTime || time === previousTime;
+        if (!tied && !seen.size) {
+            rows.push(row);
+            continue;
+        }
+        const key = JSON.stringify(row);
+        if (!seen.has(key)) {
+            seen.add(key);
+            if (fromCurrent) canonical.push(row);
+            else rows.push(row);
+        }
+        if (!tied) {
+            rows.push(...canonical);
+            canonical.length = 0;
+            seen.clear();
+        }
+    }
+    const retained = rows.slice(-MAX_HISTORY_ENTRIES);
+    if (
+        retained.length === current.length &&
+        retained.every((row, index) => row === current[index])
+    )
+        return current;
+    return retained;
 }
 
 export function normalizeHistoryEntry(row) {

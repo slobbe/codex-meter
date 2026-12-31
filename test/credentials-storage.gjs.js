@@ -806,6 +806,34 @@ try {
             "a failed alias read does not rewrite canonical history",
         );
 
+        // Each file fits on its own, but the pair exceeds the 16 MiB recovery budget.
+        const padded = (" ".repeat(65535) + "\n").repeat(128);
+        GLib.file_set_contents(oldSpellingHistory, oldSpellingContents + padded);
+        GLib.file_set_contents(canonicalSpellingHistory, canonicalContents + padded);
+        const limited = new UsageService(alternateAuthPath);
+        assertEqual(
+            (await collectHistory(limited)).length,
+            1,
+            "Over-budget merge serves canonical history",
+        );
+        assertEqual(
+            (await readFile(canonicalSpellingHistory)) === canonicalContents + padded,
+            true,
+            "Over-budget merge preserves the destination",
+        );
+        assertEqual(
+            (await readFile(oldSpellingHistory)) === oldSpellingContents + padded,
+            true,
+            "Over-budget merge preserves the source",
+        );
+        GLib.file_set_contents(oldSpellingHistory, oldSpellingContents);
+        GLib.file_set_contents(canonicalSpellingHistory, canonicalContents);
+        assertEqual(
+            (await collectHistory(limited)).length,
+            3,
+            "Recovery retries after inputs fit the budget",
+        );
+
         canonicalFile.delete(null);
         const move = Gio.File.prototype.move_async;
         Gio.File.prototype.move_async = async function (destination, ...args) {

@@ -33,6 +33,9 @@ const stubUrl = `data:text/javascript,${encodeURIComponent(`
     export const refreshCodexUsage = options => io.fetch(options);
     export const readSnapshot = cancellable => io.cacheRead(cancellable);
     export const writeSnapshot = (snapshot, cancellable) => io.cacheWrite(cancellable);
+    export const historyBudget = callAsync;
+    export const mergeHistory = callAsync;
+    export const writeHistoryRows = callAsync;
     export const readHistory = (path, cancellable) => io.historyRead(cancellable);
     export const appendHistoryRow = (row, path, cancellable) => io.append(cancellable);
     export const rewriteHistory = (rows, path, cancellable) => io.rewrite(cancellable);

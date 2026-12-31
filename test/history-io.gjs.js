@@ -4,7 +4,9 @@ import {
     appendHistoryRow,
     hasSameQuotaValues,
     MAX_HISTORY_ENTRIES,
+    mergeHistory,
     readHistory,
+    rewriteHistory,
 } from "../src/codex/usage/history.js";
 import { readFile } from "../src/io/files.js";
 import { assertRejects } from "./assertions.gjs.js";
@@ -63,6 +65,60 @@ try {
         jsonl(...rows.slice(1 - MAX_HISTORY_ENTRIES), latest),
         "Read did not retain only the newest rows on disk",
     );
+
+    const budget = { bytes: 2 * new TextEncoder().encode(jsonl(first)).length - 1, quotas: 2 };
+    GLib.file_set_contents(path, jsonl(first));
+    await readHistory(path, null, false, budget);
+    await assertRejects(
+        () => readHistory(path, null, true, budget),
+        (error) => error.cause instanceof RangeError,
+        "The byte budget must cover both inputs",
+    );
+    const quotaBudget = { bytes: 4096, quotas: 1 };
+    await readHistory(path, null, false, quotaBudget);
+    GLib.file_set_contents(path, jsonl(first) + "broken");
+    await assertRejects(
+        () => readHistory(path, null, true, quotaBudget),
+        (error) => error.cause instanceof RangeError,
+        "Exhausted quota budget must abort before repair",
+    );
+    assertEqual(await readFile(path), jsonl(first) + "broken", "Budget failure rewrote history");
+
+    const canonical = rows.slice(0, MAX_HISTORY_ENTRIES);
+    const alias = rows.slice(MAX_HISTORY_ENTRIES);
+    assertEqual(
+        await mergeHistory(alias, canonical),
+        canonical,
+        "Canonical rows win a full timestamp tie",
+    );
+    const merged = await mergeHistory([first, second, first], [first, first]);
+    assertEqual(
+        jsonl(...merged),
+        jsonl(second, first),
+        "Deduplicate tied rows and prefer canonical order",
+    );
+    const interleaved = await mergeHistory([earlier, second], [earlier, first]);
+    assertEqual(
+        jsonl(...interleaved),
+        jsonl(earlier, second, first),
+        "Deduplication stays within the timestamp group",
+    );
+    for (const operation of [
+        (cancel) => mergeHistory(alias, canonical, cancel),
+        (cancel) => rewriteHistory(canonical, path, cancel),
+    ]) {
+        const cancel = new Gio.Cancellable();
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            cancel.cancel();
+            return GLib.SOURCE_REMOVE;
+        });
+        await assertRejects(
+            () => operation(cancel),
+            (error) => error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED),
+            "Large recovery must yield to cancellation",
+        );
+    }
+    assertEqual(await readFile(path), jsonl(first) + "broken", "Cancellation rewrote history");
 
     for (const { tail, expected } of [
         { tail: JSON.stringify(second), expected: jsonl(first, second) },
