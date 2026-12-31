@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - Quota forecasts now use an exponentially weighted moving average (EWMA) that smooths short bursts more in longer windows.
-- Forecasts require 10 minutes of readings for the 5-hour window and 1 hour for the weekly window. Saved readings count after a restart, even when usage stays unchanged.
+- Forecasts require 5 minutes of readings for the 5-hour window and 1 hour for the weekly window. Saved readings count after a restart, even when usage stays unchanged.
 - Labels show whether quota will last until reset at the current pace.
 - Countdowns round up to the next minute for durations under a day and to the next hour for longer durations.
 

@@ -30,7 +30,7 @@ Codex Meter is a GNOME Shell extension for Linux that tracks your OpenAI Codex u
 
 Codex Meter uses an exponentially weighted moving average (EWMA) to estimate whether your quota will last until reset at your recent pace. The weekly forecast is less sensitive to short bursts of activity.
 
-The 5-hour forecast needs 10 minutes of readings. The weekly forecast needs 1 hour. Recent saved readings count toward both.
+The 5-hour forecast needs 5 minutes of readings. The weekly forecast needs 1 hour. Recent saved readings count toward both.
 
 ## Requirements
 

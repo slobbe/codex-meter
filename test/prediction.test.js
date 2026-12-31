@@ -34,10 +34,10 @@ function expectTime(result, seconds) {
     assert.ok(Math.abs(result.estimatedLimitAt - (start + seconds)) < 1e-6);
 }
 
-test("requires ten minutes and uses the first measured rate, not the window average", () => {
+test("requires five minutes and uses the first measured rate, not the window average", () => {
     const poll = observations();
     assert.deepEqual(poll(0, 40), unknown);
-    assert.deepEqual(poll(300, 45), unknown);
+    expectTime(poll(300, 45), 3600);
     expectTime(poll(600, 50), 3600);
     expectTime(poll(1134, 58.9), 3600);
 });
@@ -104,7 +104,7 @@ test("a decrease or a gap longer than 45 minutes requires new observations", () 
     const poll = observations();
     poll(0, 25);
     expectTime(poll(600, 35), 4500);
-    assert.deepEqual(poll(700, 34), unknown);
+    assert.deepEqual(poll(1000, 34), unknown);
     assert.deepEqual(poll(1299, 34), unknown);
     assert.deepEqual(poll(1300, 34), safe);
     assert.deepEqual(poll(4000, 34), safe);
@@ -196,7 +196,7 @@ test("history cannot bridge a reset, missing metadata, decrease, or interruption
         [row(0, 0), { ...row(2000, 5), quotas: [{ id: "other", usedPercent: 5, resetAt: reset }] }],
     ]) {
         const predictor = new UsagePredictor();
-        const current = snapshot(3000, 30);
+        const current = snapshot(2999, 30);
         predictor.restore(current, rows);
         assert.deepEqual(predictor.update(current).quotas.session, unknown);
     }
@@ -221,9 +221,9 @@ function windowQuota(duration, seconds) {
 }
 
 for (const [duration, warmUp, halfLife, maxGap] of [
-    [hour, 600, 300, 2700],
-    [5 * hour, 600, 900, 2700],
-    [day, 2880, 4320, 12960],
+    [hour, 300, 300, 2700],
+    [5 * hour, 300, 900, 2700],
+    [day, 1440, 4320, 12960],
     [7 * day, hour, 30240, day],
     [30 * day, hour, day, day],
 ]) {

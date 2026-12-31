@@ -1,7 +1,7 @@
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const HALF_LIFE_RATIO = 0.05;
-const WARM_UP_RATIO = 1 / 30;
+const WARM_UP_RATIO = 1 / 60;
 const MAX_GAP_RATIO = 0.15;
 
 // duration is in seconds.
@@ -10,7 +10,7 @@ function halfLifeSeconds(duration) {
 }
 
 function warmUpSeconds(duration) {
-    return Math.min(HOUR, Math.max(10 * MINUTE, duration * WARM_UP_RATIO));
+    return Math.min(HOUR, Math.max(5 * MINUTE, duration * WARM_UP_RATIO));
 }
 
 function maxGapSeconds(duration) {
