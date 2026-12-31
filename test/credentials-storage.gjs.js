@@ -18,23 +18,19 @@ function assertEqual(actual, expected, message) {
     }
 }
 
-// GLib permits only one log writer registration per process.
-let expectedFailure = null;
-GLib.log_set_writer_func((_level, fields) => {
-    if (!expectedFailure) return GLib.LogWriterOutput.UNHANDLED;
-    const message = new TextDecoder().decode(fields.MESSAGE);
-    if (message.includes(expectedFailure.path) && message.includes(expectedFailure.reason)) {
-        return GLib.LogWriterOutput.HANDLED;
-    }
-    return GLib.LogWriterOutput.UNHANDLED;
-});
-
 async function refreshWithStorageFailure(service, path, reason) {
-    expectedFailure = { path, reason };
+    // Intercept only JS console calls. A native GLib log writer can reenter GJS during GC.
+    const log = GLib.log_structured;
+    GLib.log_structured = (domain, level, fields) => {
+        const message = fields.MESSAGE;
+        if (typeof message === "string" && message.includes(path) && message.includes(reason))
+            return;
+        log(domain, level, fields);
+    };
     try {
         return await service.refresh();
     } finally {
-        expectedFailure = null;
+        GLib.log_structured = log;
     }
 }
 
