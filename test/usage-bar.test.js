@@ -66,6 +66,13 @@ for (const [direction, textDirection, expectedX] of [
         });
         assert.equal(bar._barMarker.visible, true);
         assert.equal(bar._barMarker.x, expectedX);
+        for (const width of [1, 2, 3]) {
+            bar.actor.width = width;
+            bar.actor.signals["notify::width"]();
+            assert.equal(bar._barMarker.width, width);
+            assert.equal(bar._barMarker.x, 0);
+            assert.equal(bar._barMarker.y, 0);
+        }
     });
 }
 
@@ -109,7 +116,7 @@ test("popup bars resize with their allocation and hide a missing baseline", () =
     assert.equal(track.height, 17);
     assert.equal(marker.height, 17);
     assert.equal(marker.width, 3);
-    assert.equal(marker.y, 1);
+    assert.equal(marker.y, 0);
     bar.update({ percentValue: 25, displayPercentValue: 75, displayBaselinePercentValue: 0 });
     assert.equal(marker.visible, true);
     assert.equal(marker.x, 0);

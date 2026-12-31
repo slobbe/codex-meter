@@ -66,8 +66,8 @@ export class UsageBar {
         }
         this._barFill.width = calculateBarFillWidth(width, this._state.displayPercentValue);
         if (!this._barMarker) return;
-        this._barMarker.width = BASELINE_MARKER_WIDTH;
-        this._barMarker.height = this.actor.height;
+        this._barMarker.width = Math.min(BASELINE_MARKER_WIDTH, width);
+        this._barMarker.height = this._barTrack.height;
         this._barMarker.visible = Number.isFinite(this._state.displayBaselinePercentValue);
         const markerX = calculateBarMarkerPosition(
             width,
@@ -78,7 +78,7 @@ export class UsageBar {
             this.actor.get_text_direction() === Clutter.TextDirection.RTL
                 ? width - this._barMarker.width - markerX
                 : markerX;
-        this._barMarker.y = 1;
+        this._barMarker.y = 0;
     }
 
     _syncColor() {
