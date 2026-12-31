@@ -318,9 +318,11 @@ for (const legacy of [true, false]) {
         const staleAcknowledged = queuedA.handlersFor("notify::acknowledged");
         const staleDestroy = sourceA.handlersFor("destroy");
         assert.deepEqual(deliveries, [[0, "A low", true]]);
-        assert.equal(shownA.handlers.size, 0);
+        assert.equal(shownA.handlersFor("notify::acknowledged").length, 0);
 
         settings.set_string(SETTINGS_CREDENTIALS_PATH, "/accounts/second/auth.json");
+        assert.ok(shownA.destroyed);
+        assert.equal(shownA.handlers.size, 0);
         assert.ok(queuedA.destroyed);
         assert.equal(queuedA.handlers.size, 0);
         assert.deepEqual([...messageTray.sources], [sharedSource]);
@@ -375,7 +377,7 @@ function submitMixedAlerts(notify) {
     return { deliveries, source };
 }
 
-test("turning off usage alerts removes queued usage alerts but not reset results", (t) => {
+test("turning off usage alerts removes shown and queued alerts but not reset results", (t) => {
     const { settings, enable } = fixture(t);
     settings.set_boolean(SETTINGS_USAGE_NOTIFICATIONS, true);
     enable();
@@ -388,10 +390,12 @@ test("turning off usage alerts removes queued usage alerts but not reset results
     assert.deepEqual(deliveries, [true, false]);
     assert.equal(queued.destroyed, true);
     assert.equal(queued.handlers.size, 0);
-    assert.deepEqual(source.notifications, [shown, reset]);
+    assert.equal(shown.destroyed, true);
+    assert.equal(shown.handlers.size, 0);
+    assert.deepEqual(source.notifications, [reset]);
 });
 
-test("same-path account replacement withdraws only pending usage alerts", (t) => {
+test("same-path account replacement withdraws shown and queued usage alerts", (t) => {
     const { enable } = fixture(t);
     enable();
     const { args } = runtime.monitors[0];
@@ -404,7 +408,7 @@ test("same-path account replacement withdraws only pending usage alerts", (t) =>
     assert.deepEqual(deliveries, [true, false]);
     assert.deepEqual(
         source.notifications.map(({ body }) => body),
-        ["Shown usage alert", "Reset redeemed"],
+        ["Reset redeemed"],
     );
 });
 

@@ -42,7 +42,7 @@ export default class CodexMeterExtension extends Extension {
         migrateSettings(settings);
         this._settings = settings;
         this._usageNotificationStatesByPath = new Map();
-        this._pendingUsageAlerts = new Set();
+        this._activeUsageAlerts = new Set();
         this._bankedResetConsumes = new Map();
         this._historyAccess = new HistoryAccess(this._historyDrain);
         this._historyDrain = undefined;
@@ -119,7 +119,7 @@ export default class CodexMeterExtension extends Extension {
         this._bankedResetConsumes.clear();
         this._bankedResetConsumes = null;
         this._usageNotificationStatesByPath = null;
-        this._pendingUsageAlerts = null;
+        this._activeUsageAlerts = null;
         resetExtensionTranslations();
     }
 
@@ -136,7 +136,7 @@ export default class CodexMeterExtension extends Extension {
     }
 
     _withdrawUsageAlerts() {
-        for (const alert of this._pendingUsageAlerts) {
+        for (const alert of this._activeUsageAlerts) {
             alert.destroy(MessageTray.NotificationDestroyedReason.SOURCE_CLOSED);
         }
     }
@@ -172,19 +172,24 @@ export default class CodexMeterExtension extends Extension {
         const notification = legacy
             ? new MessageTray.Notification(source, title, body)
             : new MessageTray.Notification({ source, title, body, isTransient: true });
-        let settle;
-        let acknowledgedId = null;
-        let destroyId = null;
+        let release;
         try {
             if (onDelivery) {
-                let settled = false;
-                settle = (shown) => {
-                    if (settled) return;
-                    settled = true;
-                    this._pendingUsageAlerts.delete(notification);
+                const alerts = this._activeUsageAlerts;
+                let acknowledgedId = null;
+                let destroyId = null;
+                const settle = (shown) => {
+                    if (!onDelivery) return;
+                    const callback = onDelivery;
+                    onDelivery = null;
                     if (acknowledgedId !== null) notification.disconnect(acknowledgedId);
+                    callback(shown);
+                };
+                release = () => {
+                    alerts.delete(notification);
                     if (destroyId !== null) notification.disconnect(destroyId);
-                    onDelivery(shown);
+                    destroyId = null;
+                    settle(false);
                 };
                 // Shell sets acknowledged when it begins showing the banner (or marks it read),
                 // not when it queues the notification. This property also exists on Shell 45.
@@ -192,8 +197,8 @@ export default class CodexMeterExtension extends Extension {
                     if (this._notificationSource === source && notification.acknowledged)
                         settle(true);
                 });
-                destroyId = notification.connect("destroy", () => settle(false));
-                this._pendingUsageAlerts.add(notification);
+                destroyId = notification.connect("destroy", release);
+                alerts.add(notification);
             }
             if (legacy) {
                 notification.setTransient(true);
@@ -203,7 +208,7 @@ export default class CodexMeterExtension extends Extension {
             }
         } catch (error) {
             destroyAfterSubmissionFailure(notification);
-            settle?.(false);
+            release?.();
             throw error;
         }
     }
