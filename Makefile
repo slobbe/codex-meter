@@ -37,6 +37,7 @@ check-js:
 check-gjs:
 	GSETTINGS_BACKEND=memory gjs -m test/gjs-smoke.test.js
 	gjs -m test/history-io.gjs.js
+	gjs -m test/history-budget.gjs.js
 	gjs -m test/credentials-storage.gjs.js
 	gjs -m test/lifecycle.gjs.js
 	gjs -m test/monitor.gjs.js

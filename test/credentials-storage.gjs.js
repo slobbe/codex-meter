@@ -2,6 +2,7 @@ import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Soup from "gi://Soup";
 import { assertRejects } from "./assertions.gjs.js";
+import { removeTree, writeCredentials } from "./storage-fixture.gjs.js";
 
 const directory = GLib.dir_make_tmp("codex-meter-credentials-storage-XXXXXX");
 // GJS may cache GLib's user directories before this module starts.
@@ -36,28 +37,6 @@ async function refreshWithStorageFailure(service, path, reason) {
 
 async function collectHistory(service) {
     return [...(await service.readHistory())];
-}
-
-function removeTree(file) {
-    if (
-        file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) ===
-        Gio.FileType.DIRECTORY
-    ) {
-        const children = file.enumerate_children(
-            "standard::name",
-            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
-            null,
-        );
-        try {
-            let child;
-            while ((child = children.next_file(null))) {
-                removeTree(file.get_child(child.get_name()));
-            }
-        } finally {
-            children.close(null);
-        }
-    }
-    file.delete(null);
 }
 
 try {
@@ -187,19 +166,6 @@ try {
         defaults.snapshotPath,
         "resolved default uses the same location",
     );
-
-    async function writeCredentials(path, account, signature = "first") {
-        const claims = JSON.stringify({
-            sub: "test-user",
-            "https://api.openai.com/auth": { chatgpt_account_id: account },
-        });
-        const payload = GLib.base64_encode(new TextEncoder().encode(claims))
-            .replace(/\+/g, "-")
-            .replace(/\//g, "_")
-            .replace(/=+$/, "");
-        await writeJsonFile(path, { tokens: { access_token: `mock.${payload}.${signature}` } });
-        return await getCodexCredentials(null, path);
-    }
 
     const service = new UsageService(authPath);
     const pathHash = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, authPath, -1);
@@ -800,34 +766,6 @@ try {
             await readFile(canonicalSpellingHistory),
             canonicalContents,
             "a failed alias read does not rewrite canonical history",
-        );
-
-        // Each file fits on its own, but the pair exceeds the 16 MiB recovery budget.
-        const padded = (" ".repeat(65535) + "\n").repeat(128);
-        GLib.file_set_contents(oldSpellingHistory, oldSpellingContents + padded);
-        GLib.file_set_contents(canonicalSpellingHistory, canonicalContents + padded);
-        const limited = new UsageService(alternateAuthPath);
-        assertEqual(
-            (await collectHistory(limited)).length,
-            1,
-            "Over-budget merge serves canonical history",
-        );
-        assertEqual(
-            (await readFile(canonicalSpellingHistory)) === canonicalContents + padded,
-            true,
-            "Over-budget merge preserves the destination",
-        );
-        assertEqual(
-            (await readFile(oldSpellingHistory)) === oldSpellingContents + padded,
-            true,
-            "Over-budget merge preserves the source",
-        );
-        GLib.file_set_contents(oldSpellingHistory, oldSpellingContents);
-        GLib.file_set_contents(canonicalSpellingHistory, canonicalContents);
-        assertEqual(
-            (await collectHistory(limited)).length,
-            3,
-            "Recovery retries after inputs fit the budget",
         );
 
         canonicalFile.delete(null);
